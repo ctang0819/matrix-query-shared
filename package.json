@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "catalog:check": "node scripts/generate-unified-catalog.mjs --check",
-    "catalog:build": "node scripts/generate-unified-catalog.mjs"
+    "catalog:build": "node scripts/generate-unified-catalog.mjs",
+    "hooks:install": "git config core.hooksPath .githooks && echo 'pre-push hook enabled (.githooks/pre-push)'"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",

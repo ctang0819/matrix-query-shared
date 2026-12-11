@@ -1,0 +1,58 @@
+#!/bin/sh
+# Pre-push guard for this repository.
+#
+# Runs the offline test suite and the catalog drift check before anything leaves
+# the machine. Both are fast (~9s) and fully offline, so they work without VPN or
+# access to any hospital endpoint.
+#
+# Enable once per clone:  npm run hooks:install
+# Bypass for an emergency: git push --no-verify
+set -u
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$root" || exit 0
+
+# Branch deletions and tag-only pushes carry no content to verify.
+pushing=0
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  [ -z "${local_sha:-}" ] && continue
+  case "$local_sha" in 0000000000000000000000000000000000000000) continue ;; esac
+  pushing=1
+done
+if [ "$pushing" -eq 0 ]; then
+  echo "[pre-push] nothing to verify, skipping"
+  exit 0
+fi
+
+if ! command -v npm >/dev/null 2>&1; then
+  echo "[pre-push] npm not found, skipping checks" >&2
+  exit 0
+fi
+
+# Run a command, keep the log quiet on success but show it on failure.
+run_check() {
+  label=$1
+  shift
+  printf '[pre-push] %s\n' "$label"
+  output=$("$@" 2>&1)
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    printf '%s\n' "$output" | tail -n 40 >&2
+    return "$status"
+  fi
+  printf '%s\n' "$output" | tail -n 2
+}
+
+if ! run_check "npm test" npm test --silent; then
+  echo "" >&2
+  echo "[pre-push] 测试失败，推送已阻止。修复后重试，或用 git push --no-verify 强制推送。" >&2
+  exit 1
+fi
+
+if ! run_check "catalog drift check" npm run --silent catalog:check; then
+  echo "" >&2
+  echo "[pre-push] 工具 schema 已改变但 catalog 未更新：运行 npm run catalog:build 后重新提交。" >&2
+  exit 1
+fi
+
+echo "[pre-push] ok"
