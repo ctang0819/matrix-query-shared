@@ -50,7 +50,7 @@ flowchart TB
 | --- | --- |
 | `scripts/launch.mjs` | Resolves a plugin slot to a profile, sets runtime environment variables, and starts the shared hospital server. |
 | `scripts/matrix-unified-server.mjs` | Exposes unified `matrix_*` tools, validates targets, routes calls, normalizes statuses, and records calls for opt-in archive/replay. |
-| `scripts/matrix-unified-targets.mjs` | Defines the seven profiles and validates `profile`, `cluster`, and `envCode`. |
+| `scripts/matrix-unified-targets.mjs` | Single routing table for the seven profiles (clusters, fixed scopes, MQ mapping) plus `profile`/`cluster`/`envCode` validation. `matrix-capabilities.mjs` derives its cluster hints from the same entries. |
 | `scripts/matrix-unified-adapters.mjs` | Lazily starts one shared-runtime child MCP process per requested profile and maps unified operations to its registered tools. |
 | `scripts/matrix-mcp-server.mjs` | Shared implementation for all seven profiles. Registers tools and applies profile-specific scope and capability rules. |
 | `scripts/matrix-client.mjs` | Matrix HTTP client, login, cookies/tokens, proxy transport, and endpoint requests. |
@@ -430,10 +430,16 @@ returned slice, and why completeness is unknown or additional rows exist.
 | `partial` | Backend pagination, truncation, missing metrics, or limited coverage. |
 | `unsupported` | This profile or adapter does not expose the operation. |
 | `permission_denied` | Matrix account or target resource rejected access. |
-| `error` | Transport, API, parsing, or runtime failure. |
+| `error` | Transport, API, parsing, or runtime failure, including a rejected request. |
 
 Never interpret `partial` as complete absence. Never interpret `error` as an
 empty result.
+
+Request-level rejections report `error` with a precise code: `INVALID_TARGET`,
+`OUT_OF_SCOPE`, `TARGET_CONFLICT`, or `INVALID_ARGUMENT`. `unsupported` is
+reserved for capabilities the connection or adapter does not expose at all, so a
+caller never concludes a tool is missing just because the requested cluster or
+environment is out of scope.
 
 ## 11. Read-Only and Safety Boundaries
 
@@ -458,7 +464,7 @@ empty result.
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `MATRIX_PROFILE_ID`, `MATRIX_TOOL_PREFIX`, `MATRIX_CACHE_DIR` | Set by launcher | Profile identity, tool prefix, and cache directory for the child server. |
-| `MATRIX_PREWARM` | `false` shared, `true` Qoder bridge | Start one background `envs` query per profile on capabilities. |
+| `MATRIX_PREWARM` | `false` in the shared launcher; `true` in the Qoder bridge, the Codex marketplace bridge and the DSH launcher | Start one background `envs` query per profile on capabilities. Measured effect: the first data call after a capabilities call drops from ~1.1 s to ~0.3–0.5 s because the login/validation round trip is already done. An explicit host value always wins. |
 | `MATRIX_BACKEND_IDLE_MINUTES` | `15` | Close idle child providers; `0` disables eviction. |
 | `MATRIX_BACKEND_SWEEP_MS` | `60000` | Idle sweeper interval; minimum 100 ms. |
 | `MATRIX_CACHE_INSTANCES_ENABLED`, `MATRIX_CACHE_DATABASES_ENABLED`, `MATRIX_CACHE_TABLES_ENABLED` | `true` | Enable per-type metadata caching. |
@@ -487,8 +493,8 @@ When adding a capability:
 1. Implement the operation in the appropriate shared runtime domain module.
 2. Register it in `matrix-mcp-server.mjs` or the domain module it initializes.
 3. Add the suffix to `supported` in `matrix-unified-adapters.mjs` if unified routing should expose it.
-4. Add target and capability metadata in `matrix-capabilities.mjs` where needed.
-5. Add or update target restrictions in `matrix-unified-targets.mjs`.
+4. Add the hospital's clusters, fixed scopes, MQ mapping and special routes to `scopes` in `matrix-unified-targets.mjs`; `matrix-capabilities.mjs` derives its cluster hints from the same entry.
+5. Keep `resolveTarget` free of hospital-specific branches: express the rule as a profile field instead.
 6. Regenerate `matrix-unified-catalog.json` and review its schemas.
 7. Update this document, README, and the relevant skill description.
 8. Add offline tests for schema, routing, scope, error status, and coverage.

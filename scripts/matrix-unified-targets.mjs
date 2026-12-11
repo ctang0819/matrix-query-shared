@@ -1,21 +1,76 @@
 import { MatrixQueryError } from './matrix-client.mjs';
 
-export const profiles = {
-  yh: { label: '余杭一院', env: 'yhyy', clusters: {A: 'yhyy', B: 'yhyy-clusterb'} },
-  hbos: { label: 'HBOS 测试', env: 'hbos-test', fixedSql: true },
-  fygs: { label: '富阳骨伤', env: 'fygs-prd', clusters: {A: 'fygs-prd', B: 'fygs-prd-clusterb'}, fixedSql: true },
-  td: { label: '同德医院', env: 'apps', clusters: {A: 'apps', B: 'apps-clusterb'}, fixedSql: true },
-  zy: { label: '浙一', env: 'zy-prd', configurable: true },
-  wz: { label: '万载', env: 'wzyy-prd', logClusters: {A: 'wzyy-prd', B: 'wzyy-prd-clusterb'}, configurable: true },
-  hnxk: { label: '湖南胸科', env: 'hnxk', logClusters: {A: 'hnxk', B: 'hnxk-clusterb'}, configurable: true },
+// Single source of truth for hospital routing.
+//
+// Every profile-specific rule lives in one of these entries instead of a branch
+// in resolveTarget(): which clusters exist, which operations collapse to A, how
+// MQ environments are mapped, and where Pod or log access is special-cased.
+// Adding a hospital must only require adding an entry here.
+//
+// clusters / logClusters      connection-level A/B -> envCode mapping
+// configurable                fallback may be the caller's defaultEnv; SQL accepts any envCode
+// sql                         'any' (SQL accepts any env) | 'fixedA' (SQL collapses to A)
+// routesFixedToA              non-SQL routes (MQ, deployments, discovery) collapse to A unless trace/Pod/logs
+// alwaysFixedScope            every operation collapses to the single fixed environment (HBOS test)
+// logs                        'publish-ssh' when logs bypass the Matrix API (ZY)
+// pod                         'namespace' when Pod discovery uses hospital namespaces (FYGS)
+// mq                          overrides MQ routing: clusters, extra envCodes, connection-env mapping,
+//                             or clusterOnly when the backend has no SQL-style envCode at all
+export const scopes = {
+  yh: {
+    label: '余杭一院', env: 'yhyy',
+    clusters: {A: 'yhyy', B: 'yhyy-clusterb'},
+    sql: 'any',
+    // Monitoring namespaces follow the same A/B environment codes.
+    monitorNamespaces: 'clusters',
+  },
+  hbos: {
+    label: 'HBOS 测试', env: 'hbos-test',
+    sql: 'fixedA', alwaysFixedScope: true,
+  },
+  fygs: {
+    label: '富阳骨伤', env: 'fygs-prd',
+    clusters: {A: 'fygs-prd', B: 'fygs-prd-clusterb'},
+    sql: 'fixedA', routesFixedToA: true, pod: 'namespace',
+  },
+  td: {
+    label: '同德医院', env: 'apps',
+    clusters: {A: 'apps', B: 'apps-clusterb'},
+    sql: 'fixedA',
+    mq: {clusters: {A: 'middleware', B: 'middleware-clusterb'}, extra: ['cfdata'], mapFromConnectionEnv: true},
+  },
+  zy: {
+    label: '浙一', env: 'zy-prd',
+    configurable: true, logs: 'publish-ssh',
+  },
+  wz: {
+    label: '万载', env: 'wzyy-prd',
+    logClusters: {A: 'wzyy-prd', B: 'wzyy-prd-clusterb'}, configurable: true,
+  },
+  hnxk: {
+    label: '湖南胸科', env: 'hnxk',
+    logClusters: {A: 'hnxk', B: 'hnxk-clusterb'}, configurable: true,
+    mq: {clusterOnly: true},
+  },
 };
+
+// Compatibility projection: callers that only need the descriptive profile
+// fields (clusters for A/B checks, fixedSql/configurable) keep working.
+export const profiles = Object.fromEntries(Object.entries(scopes).map(([id, scope]) => [id, {
+  label: scope.label,
+  env: scope.env,
+  ...(scope.clusters ? {clusters: scope.clusters} : {}),
+  ...(scope.logClusters ? {logClusters: scope.logClusters} : {}),
+  ...(scope.sql === 'fixedA' || scope.alwaysFixedScope ? {fixedSql: true} : {}),
+  ...(scope.configurable ? {configurable: true} : {}),
+}]));
 
 export function fail(code, message) {
   throw new MatrixQueryError(message, {code});
 }
 
 export function readTarget(value) {
-  if (!value || typeof value !== 'object' || !Object.hasOwn(profiles, value.profile)) {
+  if (!value || typeof value !== 'object' || !Object.hasOwn(scopes, value.profile)) {
     fail('INVALID_TARGET', '请从 matrix_targets 选择连接配置。');
   }
   if (Object.keys(value).some(key => !['profile', 'cluster', 'envCode'].includes(key))) {
@@ -30,22 +85,42 @@ export function readTarget(value) {
   return value;
 }
 
+const POD_OPERATIONS = new Set(['pod_connect', 'pod_arthas_check', 'pod_login']);
+const SQL_OPERATION = /^(envs|instances|databases|tables|fields|query|find_|locate_|inspect_|describe_|warm_|clear_)/;
+
+function classify(operation) {
+  return {
+    mq: operation.startsWith('mq_'),
+    trace: operation === 'trace' || operation === 'trace_envs',
+    podAccess: operation.startsWith('arthas_') || POD_OPERATIONS.has(operation),
+    pods: operation === 'monitor_pods',
+    monitor: operation.startsWith('monitor_'),
+    logsLike: operation === 'logs' || operation === 'log_stores',
+    sql: SQL_OPERATION.test(operation),
+  };
+}
+
+// Operations that are not trace, not Pod access and not logs keep the A-only
+// scope on hospitals where only log/trace/Arthas reach cluster B.
+function collapsesToA(scope, kind) {
+  if (scope.alwaysFixedScope) return true;
+  if (kind.sql) return scope.sql === 'fixedA';
+  return Boolean(scope.routesFixedToA) && !kind.trace && !kind.podAccess && !kind.logsLike;
+}
+
 export function resolveTarget(input, operation, defaultEnv) {
   const {profile, cluster, envCode} = readTarget(input);
-  const config = profiles[profile];
-  if (profile === 'zy' && operation === 'logs') {
-    if (envCode && envCode !== config.env) fail('OUT_OF_SCOPE', '浙一文件日志使用生产环境，请使用 A/B 选择集群。');
-    return {profile, envCode: config.env, cluster: cluster || 'A'};
+  const scope = scopes[profile];
+  const kind = classify(operation);
+  const fallback = scope.configurable ? defaultEnv || scope.env : scope.env;
+
+  // ZY reads files through Publish SSH, so logs select a cluster only.
+  if (operation === 'logs' && scope.logs === 'publish-ssh') {
+    if (envCode && envCode !== scope.env) fail('OUT_OF_SCOPE', '浙一文件日志使用生产环境，请使用 A/B 选择集群。');
+    return {profile, envCode: scope.env, cluster: cluster || 'A'};
   }
-  const mq = operation.startsWith('mq_');
-  const trace = operation === 'trace' || operation === 'trace_envs';
-  const podAccess = operation.startsWith('arthas_') ||
-    ['pod_connect', 'pod_arthas_check', 'pod_login'].includes(operation);
-  const pods = operation === 'monitor_pods';
-  const monitor = operation.startsWith('monitor_');
-  const sql = /^(envs|instances|databases|tables|fields|query|find_|locate_|inspect_|describe_|warm_|clear_)/.test(operation);
-  const fallback = config.configurable ? defaultEnv || config.env : config.env;
-  if (profile === 'hnxk' && mq) {
+  // The Hunan console MQ API takes a cluster and no SQL environment code.
+  if (kind.mq && scope.mq?.clusterOnly) {
     if (envCode) fail('OUT_OF_SCOPE', '湖南胸科 MQ 使用 A/B 集群，请省略 SQL 环境码。');
     return {profile, cluster: cluster || 'A'};
   }
@@ -53,35 +128,40 @@ export function resolveTarget(input, operation, defaultEnv) {
     if (cluster || envCode) fail('OUT_OF_SCOPE', '排查回放按连接汇总本次会话的查询记录。');
     return {profile, scope: 'session-history'};
   }
-  if (monitor && !pods) {
+  // Hospital monitoring clusters are addressed by clusterId, not by envCode.
+  if (kind.monitor && !kind.pods) {
     if (cluster || envCode) fail('OUT_OF_SCOPE', '此监控工具按医院监控集群查询，请使用 clusterId。');
     return {profile, scope: 'hospital-monitoring'};
   }
-  if (pods && profile === 'fygs') {
+  if (kind.pods && scope.pod === 'namespace') {
     if (cluster || envCode) fail('OUT_OF_SCOPE', '富阳 Pod 监控请用明确的 namespace 参数。');
     return {profile, scope: 'hospital-monitoring'};
   }
 
-  let clusters = ((operation === 'logs' || operation === 'log_stores') && config.logClusters) || config.clusters;
+  let clusters = (kind.logsLike && scope.logClusters) || scope.clusters;
   let extra = [];
   let mappedInput = envCode;
-  if (profile === 'td' && mq) {
-    clusters = {A: 'middleware', B: 'middleware-clusterb'};
-    extra = ['cfdata'];
-    mappedInput = config.clusters && Object.keys(config.clusters).find(key => config.clusters[key] === envCode);
-    mappedInput = clusters[mappedInput] || envCode;
+
+  if (kind.mq && scope.mq?.clusters) {
+    clusters = scope.mq.clusters;
+    extra = scope.mq.extra ?? [];
+    if (scope.mq.mapFromConnectionEnv && envCode) {
+      const connectionKey = Object.keys(scope.clusters || {}).find(key => scope.clusters[key] === envCode);
+      mappedInput = clusters[connectionKey] || envCode;
+    }
   }
-  if ((sql && config.fixedSql) || (profile === 'fygs' && !trace && !podAccess &&
-      operation !== 'logs' && operation !== 'log_stores') || profile === 'hbos') {
-    clusters = config.clusters ? {A: config.clusters.A} : undefined;
+  if (collapsesToA(scope, kind)) {
+    clusters = scope.clusters ? {A: scope.clusters.A} : undefined;
   }
+
   if (cluster && !clusters?.[cluster]) fail('OUT_OF_SCOPE', '此能力在所选集群不可用。');
   if (cluster && mappedInput && clusters[cluster] !== mappedInput) fail('TARGET_CONFLICT', 'cluster 与 envCode 不一致。');
+
   const env = mappedInput || clusters?.[cluster || 'A'] || fallback;
   const known = [...Object.values(clusters || {}), ...extra, fallback];
-  if (!known.includes(env) && !(sql && (config.configurable || profile === 'yh'))) {
-    fail('OUT_OF_SCOPE', '此能力在所选环境不可用。');
-  }
+  const envOverrideAllowed = kind.sql && (scope.configurable || scope.sql === 'any');
+  if (!known.includes(env) && !envOverrideAllowed) fail('OUT_OF_SCOPE', '此能力在所选环境不可用。');
+
   const selected = cluster || Object.keys(clusters || {}).find(key => clusters[key] === env);
   return {profile, envCode: env, ...(selected ? {cluster: selected} : {})};
 }

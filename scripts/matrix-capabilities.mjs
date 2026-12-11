@@ -1,3 +1,5 @@
+import { scopes } from './matrix-unified-targets.mjs';
+
 /** Routing information derived from the tools registered by this process. */
 export function buildCapabilityManifest({ profileId, toolPrefix, profile = {}, fixedScope, registeredTools = [] } = {}) {
   const prefix = toolPrefix || profileId || "zy";
@@ -8,37 +10,34 @@ export function buildCapabilityManifest({ profileId, toolPrefix, profile = {}, f
   const available = suffixes => suffixes.map(s => `${base}${s}`).filter(name => names.has(name));
   const envCode = fixedScope?.envCode || profile.envCode || null;
   const hospital = profile.hospital || profile.name || prefix;
+  // Cluster facts come from the same routing table the resolver uses, so a
+  // hospital is described once instead of in two parallel if-chains.
+  // The child process may be identified by a config profile key (for example
+  // `connection-1` for Yuhang) while the tool prefix is the routing id `yh`.
+  // Prefer whichever key actually exists in the routing table.
+  const scope = scopes[profileId] ?? scopes[prefix] ?? {};
+  const clusters = scope.clusters ?? null;
+  const logClusters = scope.logClusters ?? clusters;
+  const mqClusters = scope.mq?.clusters ?? (scope.routesFixedToA && clusters ? { A: clusters.A } : clusters);
   const targets = {
     sql: { defaultEnvCode: envCode, fixed: Boolean(fixedScope), instanceKind: "mysql", discoveryTool: has("instances") ? `${base}instances` : null },
   };
-  const clusters = prefix === "yh" ? { A: "yhyy", B: "yhyy-clusterb" }
-    : prefix === "td" ? { A: "apps", B: "apps-clusterb" }
-    : null;
-  // Fuyang logs and traces run on A/B clusters, while SQL and MQ stay on A.
-  const appClusters = prefix === "fygs" ? { A: "fygs-prd", B: "fygs-prd-clusterb" } : clusters;
-  const logClusters = prefix === "wz" ? { A: "wzyy-prd", B: "wzyy-prd-clusterb" }
-    : prefix === "hnxk" ? { A: "hnxk", B: "hnxk-clusterb" } : appClusters;
   if (has("logs")) targets.logs = { defaultEnvCode: envCode, clusters: logClusters, defaultWindowMinutes: 5, timezone: "Asia/Shanghai", pagination: "backend-batch-slice" };
-  if (has("trace")) targets.trace = { defaultEnvCode: envCode, clusters: appClusters, requires: ["traceId"] };
+  if (has("trace")) targets.trace = { defaultEnvCode: envCode, clusters, requires: ["traceId"] };
   if (has("mq_messages")) targets.mq = {
-    defaultEnvCode: prefix === "td" ? "middleware" : envCode,
-    clusters: prefix === "td" ? { A: "middleware", B: "middleware-clusterb" }
-      : prefix === "fygs" ? { A: "fygs-prd" } : clusters,
-    ...(prefix === "td" ? { additionalEnvCodes: ["cfdata"] } : {}),
+    defaultEnvCode: scope.mq?.clusters?.A ?? envCode,
+    clusters: mqClusters,
+    ...(scope.mq?.extra ? { additionalEnvCodes: scope.mq.extra } : {}),
     instanceKind: "mq", discoveryTool: `${base}mq_instances`, timezone: "Asia/Shanghai", pagination: "backend",
   };
   if (names.has("hnxk_mq_messages")) targets.mq = { clusters: ["A", "B"], clusterRequired: true, timeUnit: "unix-milliseconds", maxWindowHours: 24, defaultWindowMinutes: 15 };
-  if (has("monitor_clusters")) targets.monitor = { instanceKind: "monitor", discoveryTool: `${base}monitor_clusters`, namespaceDiscoveryTool: `${base}monitor_namespaces`, ...(prefix === "yh" ? { namespaces: { A: "yhyy", B: "yhyy-clusterb" } } : {}) };
-  const arthasClusters = prefix === "yh" ? { A: "yhyy", B: "yhyy-clusterb" }
-    : prefix === "fygs" ? { A: "fygs-prd", B: "fygs-prd-clusterb" }
-    : prefix === "td" ? { A: "apps", B: "apps-clusterb" }
-    : null;
+  if (has("monitor_clusters")) targets.monitor = { instanceKind: "monitor", discoveryTool: `${base}monitor_clusters`, namespaceDiscoveryTool: `${base}monitor_namespaces`, ...(scope.monitorNamespaces === "clusters" && clusters ? { namespaces: clusters } : {}) };
   if (has("arthas_exec")) targets.arthas = {
-    ...(arthasClusters ? { clusters: arthasClusters, requires: ["cluster", "appCode", "podName"] } : { requires: ["appCode", "podName"] }),
+    ...(clusters ? { clusters, requires: ["cluster", "appCode", "podName"] } : { requires: ["appCode", "podName"] }),
     ...(has("monitor_pods") ? { podDiscoveryTool: `${base}monitor_pods` } : {}),
   };
   if (has("pod_connect") || has("pod_login")) targets.pod = {
-    ...(arthasClusters ? { clusters: arthasClusters, requires: ["cluster", "appCode", "podName"] } : { requires: ["appCode", "podName"] }),
+    ...(clusters ? { clusters, requires: ["cluster", "appCode", "podName"] } : { requires: ["appCode", "podName"] }),
     logsTool: has("logs") ? `${base}logs` : null,
     connectionTool: has("pod_connect") ? `${base}pod_connect` : null,
     arthasCheckTool: has("pod_arthas_check") ? `${base}pod_arthas_check` : `${base}pod_login`,

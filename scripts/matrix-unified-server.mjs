@@ -170,7 +170,10 @@ const toolResult = (data, isError = false) => ({
 
 function errorStatus(error) {
   const signature = [error?.code, error?.message].filter(Boolean).join(' ');
-  if (/OUT_OF_SCOPE|UNSUPPORTED_CAPABILITY/.test(signature)) return 'unsupported';
+  // `unsupported` means the connection does not expose the capability at all.
+  // A rejected cluster/environment/argument is a request error: reporting it as
+  // `unsupported` makes callers conclude the tool is missing for this hospital.
+  if (/UNSUPPORTED_CAPABILITY/.test(signature)) return 'unsupported';
   if (/\b403\b|permission|forbidden|权限不足|无权限|没有权限|未授权/i.test(signature)) return 'permission_denied';
   return 'error';
 }
@@ -200,6 +203,19 @@ function translateActions(data, profile, requestedTarget) {
     if (!envCode && !cluster && suffix === 'monitor_pods' && requestedTarget.cluster) target.cluster = requestedTarget.cluster;
     return {...action, tool: 'matrix_' + suffix, arguments: {...remaining, target}};
   })};
+}
+
+// Capability hints (targets.*.discoveryTool and friends) come from the per-profile
+// backend, so they carry that backend's own tool names. Callers of the unified
+// server can only call matrix_* tools, so rewrite the hints to match.
+function translateToolNames(value, profile) {
+  const prefix = profile + '_matrix_';
+  if (typeof value === 'string') return value.startsWith(prefix) ? 'matrix_' + value.slice(prefix.length) : value;
+  if (Array.isArray(value)) return value.map(item => translateToolNames(item, profile));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, translateToolNames(item, profile)]));
+  }
+  return value;
 }
 
 async function invoke(operation, requestedTarget, args, signal, backend, options = {}) {
@@ -476,6 +492,8 @@ async function investigate(target, args, signal, backend) {
 }
 
 async function health(target, args, signal, backend) {
+  const startedAt = new Date().toISOString();
+  const started = performance.now();
   const checks = {};
   const run = async (name, operation, params = {}) => {
     if (!backend.routes.has(operation)) {
@@ -527,7 +545,9 @@ async function health(target, args, signal, backend) {
   const statuses = Object.values(checks).map(check => check.status);
   const status = statuses.includes('error') || statuses.includes('permission_denied') ? 'error'
     : statuses.includes('partial') || statuses.includes('unsupported') || statuses.includes('skipped') ? 'partial' : 'ok';
-  return {target, status, checks, checkedAt: new Date().toISOString(), timezone: 'Asia/Shanghai'};
+  const fetchedAt = new Date().toISOString();
+  return {target, status, checks, checkedAt: fetchedAt, timezone: 'Asia/Shanghai',
+    evidence: {source: 'unified-health', startedAt, fetchedAt, durationMs: Math.round(performance.now() - started)}};
 }
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({tools: toolList}));
@@ -554,7 +574,7 @@ async function handleTool(params, signal) {
     if (operation === 'capabilities') {
       prewarm(profile, backend);
       return toolResult({target, tools: capabilityMap(backend, target),
-        targets: backend.manifest?.targets ?? null,
+        targets: backend.manifest?.targets ? translateToolNames(backend.manifest.targets, profile) : null,
         workflows: ['matrix_investigate'], permission: 'unverified'});
     }
     if (operation === 'health') return toolResult(await health(target, args, signal, backend));
