@@ -455,6 +455,11 @@ environment is out of scope.
 - Credentials and login parameters are excluded from diagnosis archives.
 - Matrix TLS certificate verification is disabled by default. Set
   `MATRIX_IGNORE_TLS=false` to enable verification.
+  This default is deliberate, not an oversight: the runtime is reached over an
+  internal VPN and several endpoints serve private or self-signed certificates,
+  so enabling verification breaks connectivity without removing the transport
+  exposure. Do not flip the default as a drive-by hardening change; scope the
+  verification to a specific trusted endpoint instead.
 - Profile files, session cache files, metadata shards, lock files, and diagnosis
   archives are written with mode `0600`; their directories are created with
   mode `0700`. The Qoder bridge additionally applies `umask 077`.

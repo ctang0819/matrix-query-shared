@@ -77,6 +77,10 @@ export class MatrixQueryError extends Error {
   }
 }
 
+// Deliberate default, not an oversight: these endpoints are reached over an
+// internal VPN and several of them serve private/self-signed certificates, so
+// verification stays off. Turning it on breaks connectivity without removing
+// the transport exposure; trust a specific endpoint instead of flipping this.
 if (process.env.MATRIX_IGNORE_TLS !== "false") {
   process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 }
