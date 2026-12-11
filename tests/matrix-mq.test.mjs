@@ -8,7 +8,15 @@ test('MQ instance routing uses current metadata and rejects cross-cluster IDs',a
  const c={apiPrefix:'/v1',request:async()=>instanceResponse};
  assert.equal((await resolveMqInstance(c,{cluster:'B'})).id,12);
  assert.equal((await resolveMqInstance(c,{})).id,13);
- await assert.rejects(resolveMqInstance(c,{cluster:'A',instanceId:12}));
+ await assert.rejects(resolveMqInstance(c,{cluster:'A',instanceId:12}),error=>{
+  // The id exists but belongs to B; saying "not found" would be wrong.
+  assert.equal(error.code,'MQ_INSTANCE_UNRESOLVED');
+  assert.match(error.message,/属于环境 yhyy-clusterb/);
+  assert.match(error.hint,/envCode 是 yhyy-clusterb/);
+  assert.match(error.hint,/13 A MQ/);
+  assert.deepEqual(error.candidates,[{id:13,instanceName:'A MQ',envCode:'yhyy'}]);
+  return true;
+ });
 });
 test('query modes enforce identifiers, time ranges and preserve pagination',()=>{
  assert.deepEqual(buildMqOperation('messages',{searchWay:'msgKey',topicName:'T',msgKey:'K',pageIndex:2,pageSize:5}),['messagesByMsgKey',{pageIndex:2,pageSize:5,topicName:'T',msgKey:'K'}]);

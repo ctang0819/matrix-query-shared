@@ -25,3 +25,22 @@ export function summarizeMqCluster(data) {
     truncated: true,
   };
 }
+
+// `find_*` and `locate_table` search only the instances named by the profile's
+// locateInstances allowlist. When none of those names matches a visible
+// instance the search covers nothing, and reporting `ok` with zero matches reads
+// as "this database does not exist" when in fact nothing was read. Mark the
+// result incomplete and say why.
+export function annotateUnsearchedAllowlist(data) {
+  const coverage = data?.coverage;
+  if (coverage?.source !== 'allowlist') return data;
+  if (!Array.isArray(coverage.searched) || coverage.searched.length > 0) return data;
+  if (!Array.isArray(coverage.configured) || coverage.configured.length === 0) return data;
+  return {
+    ...data,
+    coverage: {
+      ...coverage, complete: false, reason: 'allowlist_unmatched',
+      note: '配置的 locateInstances 未匹配到任何可见实例，本次未搜索任何库表；请核对配置里的实例名。',
+    },
+  };
+}

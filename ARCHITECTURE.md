@@ -249,6 +249,17 @@ bypasses the cache for that call. Table search distinguishes exact and fuzzy
 matches and always reports `coverage`; a cache hit is a candidate, not proof of
 completeness.
 
+`find_databases`, `find_tables` and `locate_table` search only the instances
+named by each profile's `locateInstances` allowlist, and they match **instance
+names**, not ids. A list of ids silently matches nothing, which used to surface
+as `status: ok` with zero matches — indistinguishable from "this table does not
+exist". `locateInstances` must therefore hold the exact `InstanceName` values;
+an empty list means "search every visible instance". The unified layer now marks
+an allowlist search that covered no instance as `partial` with
+`coverage.reason: allowlist_unmatched`, so the failure can never read as a
+negative answer. A single unreachable instance also fails loudly with the
+connection error rather than returning an empty result.
+
 SQL is restricted to one read-only statement. DML/DDL and multi-statement
 requests are rejected. The server default limit is 200 and the hard maximum is
 1000; plain SELECT requests receive a bounded effective limit. Results expose
@@ -535,6 +546,15 @@ environment is out of scope.
 
 The Qoder bridge sets only cache TTLs and prewarm; all other values keep the
 shared defaults unless the host environment overrides them.
+
+Process-model cost, measured on the development host with all seven profiles
+loaded: one gateway process (55–98 MB RSS) plus one child per profile that has
+been used (60–95 MB each, ~450 MB for all seven). A child is spawned on first
+use and closed after `MATRIX_BACKEND_IDLE_MINUTES` idle. The extra hop itself is
+not measurable: a `matrix_logs` call through the gateway and the same call
+against the child directly differ by less than the run-to-run spread, and a
+cached call answers in 2 ms on both paths. The gateway only adds its wrapper
+fields to the payload (roughly +200–450 bytes per response).
 
 ## 13. Extension Rules
 

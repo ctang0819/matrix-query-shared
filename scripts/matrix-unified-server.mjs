@@ -10,7 +10,7 @@ import { fail, profiles, readTarget, resolveTarget } from './matrix-unified-targ
 import { queryZyLogs } from './matrix-zy-logs.mjs';
 import { analyzeTrace } from './matrix-trace-analysis.mjs';
 import { elapsedMs } from './matrix-query-timing.mjs';
-import { summarizeMqCluster } from './matrix-unified-result.mjs';
+import { annotateUnsearchedAllowlist, summarizeMqCluster } from './matrix-unified-result.mjs';
 import { deriveFindings, logLevelCounts } from './matrix-findings.mjs';
 
 const archive = createDiagnosisArchive();
@@ -390,6 +390,7 @@ async function invoke(operation, requestedTarget, args, signal, backend, options
         [key, translateActions(value, profile, {profile, cluster: key})]));
     }
   } else data = translateActions(data, profile, requestedTarget);
+  data = annotateUnsearchedAllowlist(data);
   const status = data?.found === false || data?.topicMatch?.status === 'no_match' ? 'no_match' :
     data?.complete === false || data?.coverage?.complete === false || data?.truncated === true || data?.hasMore === true ? 'partial' :
     (operation === 'logs' && Array.isArray(data?.logs) && data.logs.length === 0) ? 'no_match' : 'ok';

@@ -29,7 +29,26 @@ export async function resolveMqInstance(client, args, options = {}) {
     (!args.instanceName || row.instanceName === args.instanceName)
   );
   const matches = !envCode && args.instanceId == null && !args.instanceName ? candidates.filter(row => row.envCode === (options.defaultEnvCode || 'yhyy')) : candidates;
-  if (matches.length !== 1) throw new MatrixQueryError('MQ 实例未找到或不唯一，请先列出实例并指定 instanceId/instanceName 或 A/B 集群。', { code: 'MQ_INSTANCE_UNRESOLVED', candidates: matches.map(({id,instanceName,envCode})=>({id,instanceName,envCode})) });
+  if (matches.length !== 1) {
+    // An instance that exists but belongs to another environment is the most
+    // common miss, and reporting it as "not found" sends the caller looking for
+    // an id it already has. Name the environment mismatch and list what is valid.
+    const requested = args.instanceId == null && !args.instanceName ? null : instances.find(row =>
+      (args.instanceId != null && String(row.id) === String(args.instanceId)) ||
+      (args.instanceName && row.instanceName === args.instanceName));
+    const usable = (matches.length ? matches : instances.filter(row => !envCode || row.envCode === envCode))
+      .map(({id,instanceName,envCode})=>({id,instanceName,envCode}));
+    const message = requested && envCode && requested.envCode !== envCode
+      ? `MQ 实例「${requested.instanceName}」属于环境 ${requested.envCode}，当前目标环境是 ${envCode}。请选择该环境下的实例，或显式指定 cluster/envCode。`
+      : 'MQ 实例未找到或不唯一，请先列出实例并指定 instanceId/instanceName 或 A/B 集群。';
+    throw new MatrixQueryError(message, {
+      code: 'MQ_INSTANCE_UNRESOLVED',
+      hint: requested
+        ? `实例 ${requested.id}「${requested.instanceName}」的 envCode 是 ${requested.envCode}；本次可用的实例：${usable.map(row => `${row.id} ${row.instanceName}(${row.envCode})`).join('、') || '无'}。`
+        : undefined,
+      candidates: usable,
+    });
+  }
   return matches[0];
 }
 
