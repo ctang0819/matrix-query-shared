@@ -1,5 +1,3 @@
-import { readdir } from 'node:fs/promises';
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -26,7 +24,6 @@ const supported = new Set([
   'mq_instances', 'mq_topic_types', 'mq_topics', 'mq_groups', 'mq_cluster',
   'mq_broker_config', 'mq_subscriptions', 'mq_messages', 'mq_message',
 ]);
-const directAdapters = new Set();
 
 // The SDK's default child environment omits Electron's Node-mode flag, which
 // Qoder needs because process.execPath is its Electron binary. Keep the safe
@@ -40,20 +37,17 @@ export function childEnvironment(source = process.env) {
   return env;
 }
 
-async function backendCommand(profile) {
-  if (!directAdapters.has(profile)) return {cwd: root, args: ['scripts/launch.mjs', profile]};
-  const cache = path.resolve(root, '../plugins/cache/personal', 'matrix-query-' + profile);
-  const entries = await readdir(cache, {withFileTypes: true});
-  const versions = entries.filter(entry => entry.isDirectory() && /^\d+\.\d+\.\d+/.test(entry.name));
-  versions.sort((left, right) => right.name.localeCompare(left.name, 'en', {numeric: true}));
-  if (!versions.length) fail('ADAPTER_UNAVAILABLE', '找不到已安装的 Matrix 兼容入口。');
-  return {cwd: path.join(cache, versions[0].name), args: ['scripts/matrix-mcp-server.mjs']};
+// Every profile runs the same shared hospital runtime. The previous legacy path
+// (a per-profile copy under plugins/cache/personal) was never reachable, so it
+// and its readdir/path machinery are gone.
+function backendCommand(profile) {
+  return {cwd: root, args: ['scripts/launch.mjs', profile]};
 }
 
 export function createBackends({preload} = {}) {
   const running = new Map();
   async function start(profile) {
-    const command = await backendCommand(profile);
+    const command = backendCommand(profile);
     const transport = new StdioClientTransport({
       command: process.execPath, cwd: command.cwd, stderr: 'pipe',
       env: childEnvironment(),
@@ -79,7 +73,7 @@ export function createBackends({preload} = {}) {
       const stats = {active: 0, lastUsedAt: Date.now()};
       const provider = {
         id: profile,
-        kind: directAdapters.has(profile) ? 'legacy' : 'shared',
+        kind: 'shared',
         profile,
         tools: toolMap,
         manifest: response.structuredContent,

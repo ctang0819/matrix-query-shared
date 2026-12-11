@@ -132,12 +132,13 @@ hospital processes. `matrix_targets` also needs no Provider. The first
 because SQL, MQ, and monitoring clusters can differ from the connection-level
 A/B mapping.
 `matrix_logs` for ZY is the exception and calls the Publish SSH reader directly.
-All current providers have `kind: shared`; the adapter's legacy branch is
-currently unused. Each Provider exposes the same boundary:
+Every profile runs the same shared hospital runtime, so `provider.kind` is always
+`shared`; the former legacy cache path was unreachable and has been removed. Each
+Provider exposes the same boundary:
 
 ```text
 provider.id
-provider.kind        shared | legacy
+provider.kind        always "shared"
 provider.profile
 provider.tools
 provider.manifest
