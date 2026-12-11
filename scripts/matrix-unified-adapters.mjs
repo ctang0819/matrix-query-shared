@@ -3,27 +3,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { buildLogRequest } from './matrix-logs.mjs';
 import { fail, profiles } from './matrix-unified-targets.mjs';
-
-const nativeMq = {
-  hnxk_mq_topics: 'mq_topics',
-  hnxk_mq_messages: 'mq_messages',
-  hnxk_mq_messages_by_key: 'mq_messages',
-  hnxk_mq_message_detail: 'mq_message',
-};
+import { ALIASES, ROUTED } from './matrix-operations.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const supported = new Set([
-  'envs', 'instances', 'databases', 'tables', 'fields', 'query', 'describe_table',
-  'find_tables', 'find_databases', 'locate_table', 'inspect_table', 'diagnosis_replay',
-  'logs', 'log_stores', 'trace', 'trace_envs', 'deployments', 'diagnosis_archive',
-  'arthas_help', 'arthas_exec', 'arthas_start', 'arthas_poll', 'arthas_cancel',
-  'pod_connect', 'pod_arthas_check', 'pod_login',
-  'monitor_clusters', 'monitor_overview', 'monitor_nodes', 'monitor_pods',
-  'monitor_namespaces', 'monitor_node_history', 'monitor_alerts', 'monitor_dashboards',
-  'monitor_dashboard', 'monitor_datasources', 'monitor_metrics', 'monitor_label_values', 'monitor_panel_query',
-  'mq_instances', 'mq_topic_types', 'mq_topics', 'mq_groups', 'mq_cluster',
-  'mq_broker_config', 'mq_subscriptions', 'mq_messages', 'mq_message',
-]);
+// Which operations may be forwarded comes from the operations table.
+const routedSuffixes = new Set(ROUTED);
 
 // The SDK's default child environment omits Electron's Node-mode flag, which
 // Qoder needs because process.execPath is its Electron binary. Keep the safe
@@ -65,9 +49,8 @@ export function createBackends({preload} = {}) {
       const routes = new Map();
       const prefix = profile + '_matrix_';
       for (const tool of tools) {
-        const suffix = tool.name.startsWith(prefix) ? tool.name.slice(prefix.length) : nativeMq[tool.name];
-        if (suffix && supported.has(suffix)) routes.set(suffix, tool);
-        if (tool.name === 'yh_matrix_incident_investigate') routes.set('incident_investigate', tool);
+        const suffix = tool.name.startsWith(prefix) ? tool.name.slice(prefix.length) : ALIASES[tool.name];
+        if (suffix && routedSuffixes.has(suffix)) routes.set(suffix, tool);
       }
       const toolMap = new Map(tools.map(tool => [tool.name, tool]));
       const stats = {active: 0, lastUsedAt: Date.now()};

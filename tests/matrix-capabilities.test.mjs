@@ -15,7 +15,8 @@ test('capabilities and every recommended workflow use registered tools only', ()
   }
   for (const route of manifest.routes) assert(registeredTools.includes(route.tool));
   assert.deepEqual(manifest.workflows.database, ['wz_matrix_inspect_table', 'wz_matrix_query']);
-  assert.equal(manifest.routes[0].tool, 'wz_matrix_query');
+  // Route order follows the operations table; only membership is contractual.
+  assert(manifest.routes.some(route => route.tool === 'wz_matrix_query'));
 });
 test('unknown registrations do not advertise guessed capabilities', () => {
   const manifest = buildCapabilityManifest({ toolPrefix: 'yh', profile: { hospital: '余杭' } });

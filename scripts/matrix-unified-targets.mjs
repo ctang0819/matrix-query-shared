@@ -1,4 +1,5 @@
 import { MatrixQueryError } from './matrix-client.mjs';
+import { KIND_OF, OPERATIONS } from './matrix-operations.mjs';
 
 // Single source of truth for hospital routing.
 //
@@ -85,33 +86,19 @@ export function readTarget(value) {
   return value;
 }
 
-const POD_OPERATIONS = new Set(['pod_connect', 'pod_arthas_check', 'pod_login']);
-const SQL_OPERATION = /^(envs|instances|databases|tables|fields|query|find_|locate_|inspect_|describe_|warm_|clear_)/;
-
-function classify(operation) {
-  return {
-    mq: operation.startsWith('mq_'),
-    trace: operation === 'trace' || operation === 'trace_envs',
-    podAccess: operation.startsWith('arthas_') || POD_OPERATIONS.has(operation),
-    pods: operation === 'monitor_pods',
-    monitor: operation.startsWith('monitor_'),
-    logsLike: operation === 'logs' || operation === 'log_stores',
-    sql: SQL_OPERATION.test(operation),
-  };
-}
-
-// Operations that are not trace, not Pod access and not logs keep the A-only
-// scope on hospitals where only log/trace/Arthas reach cluster B.
+// Routing classes come from the single operations table; string prefixes and
+// regexes here used to be a second, silent copy of that knowledge.
 function collapsesToA(scope, kind) {
   if (scope.alwaysFixedScope) return true;
-  if (kind.sql) return scope.sql === 'fixedA';
-  return Boolean(scope.routesFixedToA) && !kind.trace && !kind.podAccess && !kind.logsLike;
+  if (kind === 'sql') return scope.sql === 'fixedA';
+  return Boolean(scope.routesFixedToA) && kind !== 'trace' && kind !== 'pod' && kind !== 'logs';
 }
 
 export function resolveTarget(input, operation, defaultEnv) {
   const {profile, cluster, envCode} = readTarget(input);
   const scope = scopes[profile];
-  const kind = classify(operation);
+  const kind = KIND_OF(operation);
+  const isPods = Boolean(OPERATIONS[operation]?.pods);
   const fallback = scope.configurable ? defaultEnv || scope.env : scope.env;
 
   // ZY reads files through Publish SSH, so logs select a cluster only.
@@ -120,7 +107,7 @@ export function resolveTarget(input, operation, defaultEnv) {
     return {profile, envCode: scope.env, cluster: cluster || 'A'};
   }
   // The Hunan console MQ API takes a cluster and no SQL environment code.
-  if (kind.mq && scope.mq?.clusterOnly) {
+  if (kind === 'mq' && scope.mq?.clusterOnly) {
     if (envCode) fail('OUT_OF_SCOPE', '湖南胸科 MQ 使用 A/B 集群，请省略 SQL 环境码。');
     return {profile, cluster: cluster || 'A'};
   }
@@ -129,20 +116,20 @@ export function resolveTarget(input, operation, defaultEnv) {
     return {profile, scope: 'session-history'};
   }
   // Hospital monitoring clusters are addressed by clusterId, not by envCode.
-  if (kind.monitor && !kind.pods) {
+  if (kind === 'monitor' && !isPods) {
     if (cluster || envCode) fail('OUT_OF_SCOPE', '此监控工具按医院监控集群查询，请使用 clusterId。');
     return {profile, scope: 'hospital-monitoring'};
   }
-  if (kind.pods && scope.pod === 'namespace') {
+  if (isPods && scope.pod === 'namespace') {
     if (cluster || envCode) fail('OUT_OF_SCOPE', '富阳 Pod 监控请用明确的 namespace 参数。');
     return {profile, scope: 'hospital-monitoring'};
   }
 
-  let clusters = (kind.logsLike && scope.logClusters) || scope.clusters;
+  let clusters = (kind === 'logs' && scope.logClusters) || scope.clusters;
   let extra = [];
   let mappedInput = envCode;
 
-  if (kind.mq && scope.mq?.clusters) {
+  if (kind === 'mq' && scope.mq?.clusters) {
     clusters = scope.mq.clusters;
     extra = scope.mq.extra ?? [];
     if (scope.mq.mapFromConnectionEnv && envCode) {
@@ -159,7 +146,7 @@ export function resolveTarget(input, operation, defaultEnv) {
 
   const env = mappedInput || clusters?.[cluster || 'A'] || fallback;
   const known = [...Object.values(clusters || {}), ...extra, fallback];
-  const envOverrideAllowed = kind.sql && (scope.configurable || scope.sql === 'any');
+  const envOverrideAllowed = kind === 'sql' && (scope.configurable || scope.sql === 'any');
   if (!known.includes(env) && !envOverrideAllowed) fail('OUT_OF_SCOPE', '此能力在所选环境不可用。');
 
   const selected = cluster || Object.keys(clusters || {}).find(key => clusters[key] === env);
