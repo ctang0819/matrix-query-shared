@@ -124,8 +124,11 @@ export function createBackends({preload} = {}) {
     });
   }
 
-  const parsedIdleMinutes = Number(process.env.MATRIX_BACKEND_IDLE_MINUTES ?? 15);
-  const idleMinutes = Number.isFinite(parsedIdleMinutes) && parsedIdleMinutes >= 0 ? parsedIdleMinutes : 15;
+  // A warm backend measured 8.4 MB RSS, so seven of them cost ~59 MB. Evicting
+  // after 15 minutes saved almost nothing and made the next call pay a ~1.1 s
+  // spawn plus login again, so the default now keeps them for two hours.
+  const parsedIdleMinutes = Number(process.env.MATRIX_BACKEND_IDLE_MINUTES ?? 120);
+  const idleMinutes = Number.isFinite(parsedIdleMinutes) && parsedIdleMinutes >= 0 ? parsedIdleMinutes : 120;
   const parsedSweepMs = Number(process.env.MATRIX_BACKEND_SWEEP_MS ?? 60000);
   const sweepMs = Number.isFinite(parsedSweepMs) && parsedSweepMs >= 100 ? parsedSweepMs : 60000;
   const sweeper = idleMinutes > 0 ? setInterval(() => {

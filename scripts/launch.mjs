@@ -11,7 +11,10 @@ process.env.MATRIX_CACHE_DIR = profile.cacheDir;
 for (const type of ["instances", "databases", "tables"]) {
   const suffix = type.toUpperCase();
   process.env[`MATRIX_CACHE_${suffix}_ENABLED`] ??= "true";
-  process.env[`MATRIX_CACHE_${suffix}_TTL_HOURS`] ??= "0";
+  // "0" used to mean never expire, so tables added or altered in production
+  // stayed invisible until a caller passed refresh:true by hand. 24h keeps the
+  // cache useful without serving week-old columns.
+  process.env[`MATRIX_CACHE_${suffix}_TTL_HOURS`] ??= "24";
 }
 process.env.MATRIX_SESSION_CACHE_TTL_HOURS = String(profile.sessionTtlHours ?? 12);
 
