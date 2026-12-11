@@ -68,6 +68,13 @@ test('correlates clues on cluster B, preserves partial failures and orders times
   assert.deepEqual(bySource.pods.result.rows.map(row => row.name), ['pod-1']);
   assert.equal(result.coverage.complete, false);
   assert.equal(result.coverage.eventsWithoutTime, 1);
+  // The reason list must name what actually went wrong, not just say "partial".
+  assert(result.coverage.reasons.includes('source_partial'));
+  assert(result.coverage.reasons.includes('timeline_incomplete'));
+  // The trace source failed in this fixture, so the reason list must say so.
+  assert(result.coverage.reasons.includes('source_error'));
+  // These fixture rows carry no level column, so no level is invented.
+  assert.deepEqual(result.logLevels, {});
 });
 
 test('derived traces are opt-in so a log-only clue returns without paying for them', async () => {

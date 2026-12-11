@@ -4,6 +4,7 @@ import { resolveMqInstance, mqApi } from './matrix-mq.mjs';
 import { monitorResources } from './matrix-monitor.mjs';
 import { traceApi } from './matrix-traces.mjs';
 import { analyzeTrace } from './matrix-trace-analysis.mjs';
+import { logErrorFindings, logLevelCounts } from './matrix-findings.mjs';
 import { queryYhDeployments } from './matrix-yh-deployments.mjs';
 
 const TOOL = 'yh_matrix_';
@@ -279,17 +280,28 @@ export async function investigateYhIncident(client, args, range = windowFor(args
       addEvent('mq_message', 'message_stored', result.storeTimestamp, item.target);
     }
   }
+  // Group repeated ERROR/FATAL rows the same way the unified path does, so the
+  // caller does not have to diff stack traces by eye on any hospital.
+  findings.push(...logErrorFindings(logs));
   timeline.sort((a, b) => a.timeMs - b.timeMs);
   const traceCandidatesOmitted = followTraces ? Math.max(0, traceIds.size - TRACE_FOLLOWUPS) : 0;
   const messageCandidatesOmitted = Math.max(0, messagePairs.size - MAX_FOLLOWUPS);
+  // Same vocabulary as the unified path, so a caller reads one contract.
+  const reasons = [];
+  if (sources.some(item => item.status === 'error')) reasons.push('source_error');
+  if (sources.some(item => item.status === 'unsupported')) reasons.push('source_unsupported');
+  if (sources.some(item => item.status === 'partial')) reasons.push('source_partial');
+  if (traceCandidatesOmitted) reasons.push('trace_candidates_omitted');
+  if (messageCandidatesOmitted) reasons.push('message_candidates_omitted');
+  if (eventsWithoutTime) reasons.push('timeline_incomplete');
   return {
     target: {cluster, envCode},
     queryWindow: {startTime: beijingTime(Number(startTime) * 1000), endTime: beijingTime(Number(endTime) * 1000), timezone: TIMEZONE},
-    sources, timeline, findings, nextActions,
+    sources, timeline, findings, nextActions, logLevels: logLevelCounts(logs),
     coverage: {
       complete: !traceCandidatesOmitted && !messageCandidatesOmitted && !eventsWithoutTime &&
         sources.every(item => item.status === 'ok' || item.status === 'no_match'),
-      traceCandidatesOmitted, messageCandidatesOmitted, eventsWithoutTime,
+      traceCandidatesOmitted, messageCandidatesOmitted, eventsWithoutTime, reasons,
       traceFollowUp: followTraces ? 'followed' : 'skipped',
       scope: '仅覆盖本次查询来源。时间范围用于日志筛选，Trace 和 MQ 按 ID 查询，Pod 为读取时的快照。发布记录只查最近 5 条，窗口内的发布进入时间线。',
     },

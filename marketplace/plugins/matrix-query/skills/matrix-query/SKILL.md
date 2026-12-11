@@ -23,7 +23,7 @@ description: 统一查询余杭一院、HBOS 测试、富阳骨伤、同德、�
 
 独立查询可并发，依赖上一步返回标识的查询顺序执行。避免重复查询目标、能力和元数据。继续排查使用同一固定时间窗，必要时调整一个筛选条件。`matrix_investigate` 参数是 `keyword`，`matrix_logs` 参数是 `message`。
 
-`matrix_investigate` 默认只查日志、MQ 与 Pod。日志里的 traceId 不会自动跟随：需要链路摘要时传 `followTraces: true`（最多 1 条），或按 `nextActions` 里的 `matrix_trace` 指定某条调用——只有确知要看哪条链路时才值得付这次往返。`findings` 按归一化签名聚合 ERROR/FATAL，并列出重启、积压与失败轨迹；它是 `sources` 里已有证据的复述，`sources` 失败时不会凭空产生结论，空数组表示本次范围内没有异常行。`coverage.reasons` 说明 `complete` 为 false 的原因：`logs_paginated` 只是日志列表按 limit 截断（结合 `hasMore`/`nextOffset` 继续翻），`source_error` 才是证据来源本身失败。
+`matrix_investigate` 默认只查日志、MQ 与 Pod。日志里的 traceId 不会自动跟随：需要链路摘要时传 `followTraces: true`（最多 1 条），或按 `nextActions` 里的 `matrix_trace` 指定某条调用——只有确知要看哪条链路时才值得付这次往返。`findings` 按归一化签名聚合 ERROR/FATAL，并列出重启、积压与失败轨迹；它是 `sources` 里已有证据的复述，`sources` 失败时不会凭空产生结论，空数组表示本次范围内没有异常行。`coverage.reasons` 说明 `complete` 为 false 的原因：`logs_paginated` 只是日志列表按 limit 截断（结合 `hasMore`/`nextOffset` 继续翻），`source_error`/`source_unsupported` 才是证据来源失败或未接入。`nextActions` 只列出该连接真正支持的调用，`traceCandidates` 只统计可用的 traceId（日志平台把整段载荷塞进 traceId 时不会当作链路去查）；`logRowsWithoutMessage` 表示该日志平台的返回行没有 message 字段，此时 `findings` 为空是数据形态而非查询失败。
 
 ## 链路详情
 

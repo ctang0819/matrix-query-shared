@@ -38,7 +38,7 @@ export function logLevelCounts(rows = []) {
   return counts;
 }
 
-function logFindings(rows) {
+export function logErrorFindings(rows = []) {
   const groups = new Map();
   for (const row of rows) {
     const level = String(row?.level ?? '').trim().toUpperCase();
@@ -102,7 +102,7 @@ function rowsOf(sources, name) {
 export function deriveFindings(sources = []) {
   const logs = rowsOf(sources, 'logs');
   const findings = [
-    ...logFindings(logs?.logs || []),
+    ...logErrorFindings(logs?.logs || []),
     ...podFindings(rowsOf(sources, 'monitor_pods')?.rows || []),
     ...backlogFindings(rowsOf(sources, 'mq_subscriptions')?.groups || []),
     ...trackFindings(rowsOf(sources, 'mq_message')?.tracks || []),

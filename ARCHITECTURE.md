@@ -375,13 +375,26 @@ omission.
 
 The unified path also derives `findings` (`log_errors` grouped by normalised
 signature, `pod_restarts`, `mq_backlog`, `mq_track_error`) and `logLevels`
-counts, using the same vocabulary the Yuhang adapter already returned. A
-finding restates evidence present in `sources`; an empty list means the
-collected sources contained no error-level row, restart, backlog or failed
-track. `coverage.reasons` names why `complete` is false — `source_error`,
-`source_partial`, `logs_paginated`, `trace_candidates_omitted`,
-`timeline_incomplete` — so a capped log list (`logs_paginated`) is not mistaken
-for a broken evidence source.
+counts, on both the unified path and the Yuhang adapter. A finding restates
+evidence present in `sources`; an empty list means the collected sources
+contained no error-level row, restart, backlog or failed track. When a log
+platform returns rows without a message column (`wz` packs its payload into
+`traceId`), `coverage.logRowsWithoutMessage` counts them, so empty findings read
+as "nothing groupable" instead of "nothing wrong".
+
+`coverage.reasons` names why `complete` is false: `source_error`,
+`source_unsupported`, `source_partial`, `logs_paginated`,
+`trace_candidates_omitted`, `message_candidates_omitted`,
+`timeline_incomplete`. Without it a capped log list (`logs_paginated`) is
+indistinguishable from a broken evidence source. Both investigation paths return
+the same `findings`, `logLevels`, `reasons` and `traceFollowUp` vocabulary.
+
+Two rules keep hints and identifiers trustworthy. A value only counts as a trace
+candidate when it is a single whitespace-free token, because some log platforms
+store a pipe-delimited payload in the `traceId` column (`matrix_logs` exports
+`usableTraceId`, which the investigation path reuses). And `nextActions` only
+lists operations the profile actually routes, so a suggestion never answers
+`unsupported`.
 
 ## 9. Standard Result Protocol
 

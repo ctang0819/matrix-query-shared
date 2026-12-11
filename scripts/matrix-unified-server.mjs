@@ -4,7 +4,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { buildLogRequest } from './matrix-logs.mjs';
+import { buildLogRequest, usableTraceId } from './matrix-logs.mjs';
 import { createBackends, nativeMqCall } from './matrix-unified-adapters.mjs';
 import { fail, profiles, readTarget, resolveTarget } from './matrix-unified-targets.mjs';
 import { queryZyLogs } from './matrix-zy-logs.mjs';
@@ -202,6 +202,13 @@ function prewarm(profile, backend) {
   }, 0);
 }
 
+// A hint is only useful if calling it will not answer `unsupported`.
+function filterRoutedActions(actions, operations) {
+  if (!Array.isArray(actions)) return actions ?? [];
+  return actions.filter(action => typeof action?.tool === 'string' &&
+    operations.has(action.tool.replace(/^matrix_/, '')));
+}
+
 function translateActions(data, profile, requestedTarget) {
   if (!Array.isArray(data?.nextActions)) return data;
   const prefix = profile + '_matrix_';
@@ -394,9 +401,14 @@ async function invoke(operation, requestedTarget, args, signal, backend, options
   };
 }
 
-function capabilityMap(backend, target) {
+function supportedOperations(backend, target) {
   const operations = new Set(backend.routes.keys());
   if (target.profile === 'zy') operations.add('logs');
+  return operations;
+}
+
+function capabilityMap(backend, target) {
+  const operations = supportedOperations(backend, target);
   return [...operations].filter(name => name !== 'incident_investigate').sort().map(operation => {
     let supported = true;
     try { resolveTarget(target, operation, backend.manifest.targets?.sql?.defaultEnvCode); }
@@ -471,7 +483,8 @@ async function investigate(target, args, signal, backend) {
     if (includeDeployments) { steps.push(step('deployments', {appCode, pageSize: 5})); planSteps.push('deployments'); }
     const logResult = await logs;
     const traceIds = [...new Set([traceId, ...(logResult.data?.logs || []).map(row => row.traceId)]
-      .filter(value => typeof value === 'string' && value.trim() && value.length <= 512))];
+      .map(value => typeof value === 'string' ? value.trim() : value)
+      .filter(usableTraceId))];
     // Derived traces only start after logs return, so following them adds their
     // whole latency to every call. Off by default; nextActions carries the exact
     // matrix_trace calls so a caller that needs a chain pays for one it names.
@@ -508,15 +521,20 @@ async function investigate(target, args, signal, backend) {
     // guess whether the evidence itself is untrustworthy.
     const reasons = [];
     if (sources.some(source => source.status === 'error')) reasons.push('source_error');
+    if (sources.some(source => source.status === 'unsupported')) reasons.push('source_unsupported');
     if (sources.some(source => source.status === 'partial')) reasons.push('source_partial');
     if (logResult.data?.coverage?.complete === false) reasons.push('logs_paginated');
     if (traceCandidatesOmitted) reasons.push('trace_candidates_omitted');
     if (events.length !== logRows.length) reasons.push('timeline_incomplete');
+    const rowsWithoutMessage = logRows.filter(row => typeof row.message !== 'string' || !row.message.trim()).length;
     return {target: scope, plan: {strategy: 'clue_routed', steps: planSteps}, sources, timeline: events,
       findings: deriveFindings(sources), logLevels: logLevelCounts(logRows),
       coverage: {complete, reasons, traceCandidates: derivedCandidates.length, traceCandidatesOmitted,
-        traceFollowUp: followTraces ? 'followed' : 'skipped'},
-      nextActions: logResult.data?.nextActions || []};
+        traceFollowUp: followTraces ? 'followed' : 'skipped',
+        // Some log platforms return no message column at all (wz packs its
+        // payload into traceId), so findings stay empty by data, not by failure.
+        ...(rowsWithoutMessage ? {logRowsWithoutMessage: rowsWithoutMessage} : {})},
+      nextActions: filterRoutedActions(logResult.data?.nextActions, supportedOperations(backend, scope))};
   }
   const reports = await Promise.all(scopes.map(collect));
   const complete = reports.every(report => report.coverage.complete);

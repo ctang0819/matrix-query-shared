@@ -61,7 +61,10 @@ export function logOutputSchema(z) {
 
 const summaryFields = ['time', 'timestamp', '@timestamp', '__time__', 'logTime', 'level', 'appCode', 'podName', 'traceId', 'message'];
 const mqIdentityFields = ['topicName', 'topic', 'msgId', 'messageId'];
-const usableTraceId = value => typeof value === 'string' && value.length > 0 && value.length <= 512 && !/\s/.test(value);
+// A trace ID is only usable when it is a single whitespace-free token. Some
+// log platforms pack a pipe-delimited payload into the traceId column, and such
+// a value must never be turned into a lookup.
+export const usableTraceId = value => typeof value === 'string' && value.length > 0 && value.length <= 512 && !/\s/.test(value);
 
 function refinementFor(rows, filters, nextWindows) {
   const addFilters = ['traceId', 'podName', 'appCode', 'message'].filter(key => !filters[key]);
