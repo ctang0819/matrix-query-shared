@@ -35,22 +35,13 @@ for (const [prefix, script, args, cwd] of entrypoints) {
     assert(!result.isError, `${prefix}: capability tool failed`);
     const manifest = result.structuredContent;
     assert(manifest && typeof manifest === 'object', `${prefix}: missing structured capability result`);
-    for (const workflowItem of Object.values(manifest.workflows || {}).flat()) {
-      const tool = typeof workflowItem === 'string' ? workflowItem : workflowItem?.tool;
-      assert(names.has(tool), `${prefix}: workflow references unavailable ${tool}`);
-    }
-    for (const route of manifest.routes || []) {
-      const schema = tools.find(tool => tool.name === route.tool)?.inputSchema;
-      assert(schema, `${prefix}: route references unavailable ${route.tool}`);
-      for (const argument of route.requiredArguments || []) {
-        assert(Object.hasOwn(schema.properties || {}, argument), `${route.tool}: route references unknown parameter ${argument}`);
-      }
-      for (const argument of schema.required || []) {
-        assert(route.requiredArguments?.includes(argument), `${route.tool}: route omits required parameter ${argument}`);
-      }
-      for (const [argument, value] of Object.entries(route.suggestedArguments || {})) {
-        const property = schema.properties?.[argument];
-        assert(property && (!property.enum || property.enum.includes(value)), `${route.tool}: invalid default suggestion for ${argument}`);
+    // Targets name the tools a caller should use next; a stale name here is the
+    // exact bug class that shipped once as `hbos_matrix_instances`.
+    for (const [domain, target] of Object.entries(manifest.targets || {})) {
+      for (const key of ['discoveryTool', 'namespaceDiscoveryTool', 'podDiscoveryTool', 'logsTool', 'connectionTool', 'arthasCheckTool']) {
+        const tool = target?.[key];
+        if (tool === null || tool === undefined) continue;
+        assert(names.has(tool), `${prefix}: targets.${domain}.${key} references unavailable ${tool}`);
       }
     }
     const inspection = tools.find(tool => tool.name === `${prefix}_matrix_inspect_table`);
@@ -61,7 +52,6 @@ for (const [prefix, script, args, cwd] of entrypoints) {
     if (prefix === 'yh') {
       const incident = tools.find(tool => tool.name === 'yh_matrix_incident_investigate');
       assert.equal(incident.annotations.readOnlyHint, true);
-      assert(manifest.capabilities.includes('incident_investigation'));
       const invalid = await client.callTool({ name: incident.name, arguments: {} });
       assert.equal(invalid.structuredContent.error.code, 'INCIDENT_SCOPE_REQUIRED');
     }

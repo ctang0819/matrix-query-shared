@@ -56,7 +56,7 @@ flowchart TB
 | `scripts/matrix-client.mjs` | Matrix HTTP client, login, cookies/tokens, proxy transport, and endpoint requests. |
 | `scripts/matrix-session-cache.mjs` | Account-scoped authentication snapshots and concurrent login de-duplication. |
 | `scripts/matrix-metadata-cache.mjs` | Account/profile-scoped environment, instance, database, table, and field cache. |
-| `scripts/matrix-capabilities.mjs` | Builds a capability manifest from the tools actually registered by a runtime. |
+| `scripts/matrix-capabilities.mjs` | Builds the per-domain target manifest (which env/cluster each data domain accepts) from the tools actually registered by a runtime. |
 | `scripts/matrix-unified-catalog.json` | Generated hospital tool schemas used to list unified tools before a provider starts. |
 | `scripts/profile-store.mjs` | Reads and saves local connection profiles and slot bindings. |
 | `scripts/config-ui-server.mjs`, `scripts/config-ui-inventory.mjs`, `ui/config.html` | Local profile and cache configuration UI. Inventory reads the sharded cache directly. |
@@ -507,7 +507,7 @@ When adding a capability:
 5. Add the hospital's clusters, fixed scopes, MQ mapping and special routes to `scopes` in `matrix-unified-targets.mjs`; `matrix-capabilities.mjs` derives its cluster hints from the same entry.
 6. Keep `resolveTarget` free of hospital-specific branches: express the rule as a profile field instead.
 7. Regenerate `matrix-unified-catalog.json` and review its schemas.
-8. If the change is meant to alter the surface the host sees (tool list, descriptions, unified-only parameters such as `logGoal` or `trace.detail`), refresh the snapshot with `UPDATE_SURFACE=1 npm test` and review the diff in `tests/fixtures/unified-surface.json`. `catalog:check` does not cover unified-layer overrides. Refresh `tests/fixtures/capability-manifest.json` with `UPDATE_DERIVATION=1 npm test` when the manifest shape changes on purpose.
+8. If the change is meant to alter the surface the host sees (tool list, descriptions, unified-only parameters such as `logGoal` or `trace.detail`), refresh the snapshot with `UPDATE_SURFACE=1 npm test` and review the diff in `tests/fixtures/unified-surface.json`. `catalog:check` does not cover unified-layer overrides.
 9. Update this document, README, and the relevant skill description.
 10. Add offline tests for schema, routing, scope, error status, and coverage.
 11. Run `npm run catalog:check` and `npm test`. The pre-push hook runs both; enable it once per clone with `npm run hooks:install`.

@@ -68,8 +68,8 @@ Profiles are stored at `config/profiles.json` with mode `0600`. Password fields 
 ### Calling optimization
 
 Each of the seven installed entrypoints exposes `<prefix>_matrix_capabilities`.
-Use it when hospital or feature scope is unknown; reuse its routes within the
-conversation. If the environment, instance, database and table are already
+Use it when the hospital environment or cluster scope is unknown; reuse the
+returned targets within the conversation. If the environment, instance, database and table are already
 known, call `query` directly, or `fields` for columns only. For an unknown
 table location, use `inspect_table` and reuse the returned target. For a known
 instance, database and exact table name, set `exact: true` to avoid enumerating
@@ -210,7 +210,7 @@ MCP connection after updating the runtime.
 The local marketplace under `marketplace/` contains the `Matrix Query` plugin.
 It starts `scripts/matrix-unified-server.mjs` and exposes `matrix_*` tools.
 Use `matrix_targets` for connection IDs and `matrix_capabilities` for each
-connection's supported routes. Tool listing reads a bundled catalog without
+connection's per-domain environment and cluster targets. Tool listing reads a bundled catalog without
 starting the hospital adapters. The selected adapter starts on its first
 capability check or query, and live routing uses that adapter's registered tools.
 After changing adapter tool definitions, run `node scripts/generate-unified-catalog.mjs`
