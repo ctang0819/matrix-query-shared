@@ -5,3 +5,6 @@ work/
 config/profiles.json
 credentials.env
 *.env
+config/profiles.json.*
+backups/
+*.bak-*

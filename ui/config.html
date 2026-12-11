@@ -206,6 +206,34 @@
       .route-table th { padding: 0 3px 8px; }
       select[multiple] { min-height: 150px; }
     }
+    .inventory { padding: 20px 0 0; }
+    .inventory h2 { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
+    .table-wrap { overflow-x: auto; }
+    .inventory-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .inventory-table th { color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+    .inventory-table th, .inventory-table td { padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+    .inventory-table td { vertical-align: middle; }
+    .inventory-table small, .scope-grid small { color: var(--muted); }
+    .selected-row { background: var(--raised); }
+    .selected-row td:first-child { box-shadow: inset 1px 0 var(--accent); }
+    .jump { border: 0; background: none; color: var(--accent); padding: 3px 0; cursor: pointer; font-weight: 600; }
+    .online { color: var(--positive); }
+    .supported { color: var(--accent); white-space: nowrap; }
+    .scope-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border: 1px solid var(--border); border-radius: 6px; }
+    .scope-grid > div { padding: 12px; min-width: 0; overflow-wrap: anywhere; }
+    .scope-grid > div + div { border-left: 1px solid var(--border); }
+    .scope-grid small { display: block; margin-bottom: 5px; }
+    .scope-grid strong { font-size: 19px; font-variant-numeric: tabular-nums; }
+    .cache-title { font-weight: 600; margin-bottom: 10px; }
+    .file-path { overflow-wrap: anywhere; }
+    .hint { color: var(--muted); font-size: 13px; }
+    .sidebar.drawer-open .add-profile { display: block; }
+    @media(max-width:680px) {
+      .table-wrap .inventory-table { min-width: 660px; }
+      .scope-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .scope-grid > div:nth-child(n+3) { border-top: 1px solid var(--border); }
+      .scope-grid > div:nth-child(3) { border-left: 0; }
+    }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
     }
@@ -220,7 +248,7 @@
       </svg>
       <span>Matrix Query</span>
     </div>
-    <div class="top-meta"><span id="connectionCount">4 个连接</span><span class="meta-secondary">3 个插件入口</span></div>
+    <div class="top-meta"><span id="connectionCount">正在读取连接</span><span id="pluginCount" class="meta-secondary"></span></div>
   </header>
   <div class="app-shell">
     <aside id="sidebar" class="sidebar" aria-label="Matrix 连接">
@@ -242,8 +270,9 @@
           </div>
         </div>
         <nav id="tabs" class="tabs" role="tablist" aria-label="连接设置区域">
-          <button class="tab" role="tab" data-view="connection" aria-selected="true">连接</button>
-          <button class="tab" role="tab" data-view="cache" aria-selected="false">缓存</button>
+          <button class="tab" role="tab" data-view="overview" aria-selected="true">能力总览</button>
+          <button class="tab" role="tab" data-view="connection" aria-selected="false">连接</button>
+          <button class="tab" role="tab" data-view="cache" aria-selected="false">元数据缓存</button>
         </nav>
         <div id="fields"></div>
         <div class="bottom-actions">
@@ -257,10 +286,11 @@
     </main>
   </div>
   <script>
-    const state = { profiles: [], slots: {}, current: "", view: "connection", options: { environments: [], instances: [], databases: [] } };
+    const state = { profiles: [], slots: {}, current: "", view: "overview", plugins: [], saved: {}, options: { environments: [], instances: [], databases: [] } };
     const fields = document.querySelector("#fields");
     const statusEl = document.querySelector("#status");
     const TITLES = {
+      overview: ["插件能力总览", "按医院查看插件状态、查询能力和目标范围"],
       connection: ["连接", "配置服务地址、账号和网络代理"],
       cache: ["缓存", "永久保存元数据，需要时手动刷新全部实例"],
     };
@@ -317,20 +347,44 @@
     function settingsRow(title, description, content) {
       return `<section class="settings-row"><div class="row-copy"><h2>${title}</h2><p>${description}</p></div><div class="row-panel">${content}</div></section>`;
     }
+    const caps = [['data','数据查询'],['mq','MQ 查询'],['trace','链路详情'],['logs','日志查询']];
+    const fixed = p => state.plugins.some(x => x.fixed && x.profileId === p.id);
+    const num = n => Number(n).toLocaleString('zh-CN');
+    function renderOverview(p) {
+      const rows = state.plugins.map(x => {
+        const target = state.saved[x.profileId];
+        return '<tr'+(x.profileId === p.id ? ' class="selected-row"':'')+'><td><button class="jump" data-jump="'+html(x.profileId)+'" '+(!target?'disabled':'')+'>'+html(x.label)+'</button><br><code>'+html(x.name)+'</code></td><td><span class="'+(x.state==='已启用'?'online':'')+'">'+html(x.state)+'</span><br><small>'+html(x.version || '—')+'</small></td><td><code>'+html(target?.envCode || '—')+'</code><br><small>'+html(target?.proxy?.host ? target.proxy.scheme.toUpperCase()+' '+target.proxy.host+':'+target.proxy.port : target ? '直连' : '未配置')+'</small></td>'+caps.map(([key])=>x.capabilities[key] ? '<td class="supported">支持</td>' : '<td aria-label="未提供">—</td>').join('')+'</tr>';
+      }).join('');
+      const active = state.plugins.filter(x => x.profileId === p.id);
+      return '<section class="inventory"><h2>环境与插件</h2><div class="table-wrap" tabindex="0" aria-label="插件能力表"><table class="inventory-table"><thead><tr><th>环境 / 插件</th><th>安装状态</th><th>环境代码 / 代理</th>'+caps.map(([,name])=>'<th>'+name+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>'+
+        '<section class="inventory"><h2>'+html(p.name)+' · 查询范围</h2>'+(active.length ? active.map(x=>'<div class="scope-grid">'+caps.map(([key,label])=>'<div><small>'+label+'</small><div>'+html(key==='data'?(state.saved[p.id]?.envCode||'—'):(x.capabilities[key]||'未提供'))+'</div></div>').join('')+'</div>').join('') : '<p class="hint">此连接未绑定插件。</p>')+'<p class="hint">“支持”表示插件提供对应的只读工具。可通过「测试连接」检查所选环境的登录。</p></section>';
+    }
     function renderConnection(p) {
       const account = p.credentials || {};
       const proxy = p.proxy || {};
       return [
         settingsRow("服务地址", "当前 profile 连接的 Matrix 服务。医院名称用于自动路由。", `<div class="fields"><div class="field full"><label for="f-name">连接名称</label><input id="f-name" data-key="name" value="${html(p.name)}"></div><div class="field full"><label for="f-hospital">医院名称</label><input id="f-hospital" data-key="hospital" value="${html(p.hospital || p.name || p.id)}"><span class="hint">查询时传入 hospital，系统会自动选择该 profile。</span></div><div class="field full"><label for="f-baseUrl">Matrix 服务地址</label><input id="f-baseUrl" data-key="baseUrl" type="url" value="${html(p.baseUrl)}"></div><div class="field full"><label for="f-cacheDir">缓存目录</label><input id="f-cacheDir" data-key="cacheDir" value="${html(p.cacheDir)}"></div></div>`),
+        settingsRow("查询目标", fixed(p) ? "此插件固定环境及数据库类型。" : "设置默认查询目标。", '<div class="fields">'+field('envCode','环境代码',p.envCode)+field('defaultInstanceName','默认实例',p.defaultInstanceName)+field('clusterProperty','数据库类型',p.clusterProperty || 'mysql')+'</div>'),
         settingsRow("账号", account.hasPassword ? "密码已保存在本机；留空不会替换已保存密码。" : "设置用于 Matrix 登录的账号和密码。", `<div class="fields"><div class="field"><label for="f-credentials.username">用户名</label><input id="f-credentials.username" data-key="credentials.username" value="${html(account.username)}"></div><div class="field"><label for="f-credentials.password">密码</label><input id="f-credentials.password" data-key="credentials.password" type="password" autocomplete="new-password"></div></div>`),
         settingsRow("网络代理", "代理为可选项；修改后测试连接以确认当前地址可达。", `<div class="fields"><div class="field full"><div class="toggle-line"><label for="f-proxy.enabled">使用代理</label><input class="toggle" id="f-proxy.enabled" type="checkbox" ${proxy.host ? "checked" : ""} aria-label="使用代理"></div></div><div class="field"><label for="f-proxy.scheme">代理协议</label><select id="f-proxy.scheme" data-key="proxy.scheme"><option value="socks5h">SOCKS5H</option><option value="socks5">SOCKS5</option><option value="http">HTTP</option><option value="https">HTTPS</option></select></div><div class="field"><label for="f-proxy.host">代理地址</label><input id="f-proxy.host" data-key="proxy.host" value="${html(proxy.host)}"></div><div class="field"><label for="f-proxy.port">代理端口</label><input id="f-proxy.port" data-key="proxy.port" type="number" min="1" max="65535" value="${html(proxy.port || "")}"></div><div class="field"><label for="f-proxy.username">代理用户名</label><input id="f-proxy.username" data-key="proxy.username" value="${html(proxy.username)}"></div><div class="field"><label for="f-proxy.password">代理密码</label><input id="f-proxy.password" data-key="proxy.password" type="password" autocomplete="new-password"></div></div>`),
       ].join("");
     }
     function renderCache(p) {
       return [
-        settingsRow("元数据缓存", "元数据永久保存到本地。刷新会重新读取当前环境下所有可见实例、数据库和表。", `<button id="refreshMetadata" class="button primary">全量刷新元数据</button><p class="hint">刷新期间会访问 Matrix，完成后显示统计结果。</p>`),
+        settingsRow("元数据缓存", "元数据永久保存到本地。刷新会重新读取当前环境下所有可见实例、数据库和表。", `<div id="cacheCoverage" aria-live="polite">正在读取本地缓存…</div><button id="refreshMetadata" class="button primary">刷新库表缓存</button><p class="hint">刷新已保存环境的所有可见库表名。字段按需查询。</p>`),
         settingsRow("登录会话", "登录会话独立保存；过期后会重新认证。", `<div class="fields"><div class="field"><label for="f-sessionTtlHours">会话时长（小时）</label><input id="f-sessionTtlHours" type="number" min="0" step="1" data-key="sessionTtlHours" value="${html(p.sessionTtlHours ?? 12)}"><span class="hint">设为 0 表示不过期</span></div></div>`),
       ].join("");
+    }
+    async function showCache(p, el) {
+      if (!state.saved[p.id]) { el.textContent = '保存连接后可建立缓存。'; return; }
+      try {
+        const response = await fetch('/api/cache?profileId='+encodeURIComponent(p.id));
+        const c = await response.json();
+        if (!response.ok) throw new Error(c.error);
+        el.innerHTML = '<div class="cache-title">'+html(c.state)+'</div><div class="scope-grid">'+[['实例',c.instances],['表名已缓存的库',num(c.covered)+' / '+num(c.databases)],['表名',c.tables],['已缓存字段的表',c.fieldTables]].map(([label,value])=>'<div><small>'+label+'</small><strong>'+html(typeof value==='number'?num(value):value)+'</strong></div>').join('')+'</div>'+
+        (c.rows.length?'<table class="inventory-table"><thead><tr><th>实例</th><th>库表覆盖</th><th>表名</th></tr></thead><tbody>'+c.rows.map(r=>'<tr><td>'+html(r.name)+'</td><td>'+html(r.databases===null?'库列表未缓存':num(r.covered)+' / '+num(r.databases))+'</td><td>'+num(r.tables)+'</td></tr>').join('')+'</tbody></table>':'')+
+        '<p class="hint">最近写入：'+html(c.updatedAt?new Date(c.updatedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'—')+'</p><p class="hint file-path">'+html(c.file)+'</p>';
+      } catch (e) { el.textContent=e.message; }
     }
     function render() {
       renderList();
@@ -339,19 +393,31 @@
       document.querySelector("#headingProfile").textContent = p.name || p.id;
       document.querySelector("#formTitle").textContent = TITLES[state.view][0];
       document.querySelector("#headingSubtitle").textContent = TITLES[state.view][1];
-      document.querySelector("#remove").disabled = ["hnxk", "wz", "zy"].includes(p.id);
+      document.querySelector("#remove").disabled = Object.values(state.slots).includes(p.id);
+      document.querySelector("#pluginCount").textContent = state.plugins.filter(x=>x.state==='已启用').length + ' 个插件已启用';
+      for (const id of ['saveTop','saveBottom','remove']) document.querySelector('#'+id).hidden = state.view === 'overview';
+      document.querySelector('#test').disabled = !state.saved[p.id];
       document.querySelectorAll(".tab").forEach((tab) => tab.setAttribute("aria-selected", String(tab.dataset.view === state.view)));
-      if (state.view === "connection") fields.innerHTML = renderConnection(p);
+      if (state.view === "overview") {
+        fields.innerHTML = renderOverview(p);
+        fields.querySelectorAll('[data-jump]').forEach(b => b.onclick=()=>{state.current=b.dataset.jump;setStatus('');render();fields.querySelector('.selected-row button')?.focus();});
+      } else if (state.view === "connection") fields.innerHTML = renderConnection(p);
       else if (state.view === "cache") fields.innerHTML = renderCache(p);
       const refreshMetadata = document.querySelector("#refreshMetadata");
-      if (refreshMetadata) refreshMetadata.onclick = async () => {
+      if (refreshMetadata) {
+        const coverage = document.querySelector('#cacheCoverage');
+        showCache(p, coverage);
+        refreshMetadata.disabled = !state.saved[p.id];
+        refreshMetadata.onclick = async () => {
         try {
           refreshMetadata.disabled = true; setStatus("正在全量刷新元数据…");
           const response = await fetch("/api/cache/refresh", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ profileId: p.id }) });
           const result = await response.json(); if (!response.ok) throw new Error(result.error || "全量刷新失败。");
           const summary = result.summary || {}; setStatus(`刷新完成：${summary.instances || 0} 个实例、${summary.databases || 0} 个数据库、${summary.tables || 0} 张表。`, "success");
+          await showCache(p, coverage);
         } catch (error) { setStatus(error.message, "error"); } finally { refreshMetadata.disabled = false; }
-      };
+        };
+      }
       const proxyScheme = document.querySelector("#f-proxy\\.scheme");
       if (proxyScheme) proxyScheme.value = p.proxy?.scheme || "socks5h";
       const cluster = document.querySelector("#f-clusterProperty");
@@ -359,6 +425,13 @@
       const enabled = document.querySelector("#f-proxy\\.enabled");
       if (enabled) enabled.onchange = () => document.querySelectorAll('[data-key^="proxy."]').forEach((input) => input.disabled = !enabled.checked);
       if (enabled) { enabled.dispatchEvent(new Event("change")); document.querySelectorAll('[data-key^="proxy."]').forEach((input) => { input.disabled = !enabled.checked; }); }
+      if (fixed(p)) {
+        for (const key of ['baseUrl','envCode','clusterProperty']) document.getElementById('f-'+key)?.setAttribute('readonly','');
+        if (p.id === 'td' || p.id === 'fygs' || p.id === 'hbos') {
+          if (enabled) enabled.disabled = true;
+          fields.querySelectorAll('[data-key^="proxy."]').forEach(input => input.disabled = true);
+        }
+      }
       fields.querySelectorAll("[data-key]").forEach((input) => {
         input.addEventListener("input", sync);
         input.addEventListener("change", async () => {
@@ -370,6 +443,7 @@
       const p = current();
       if (!p) return;
       fields.querySelectorAll("[data-key]").forEach((input) => {
+        if (input.disabled || input.readOnly) return;
         const parts = input.dataset.key.split(".");
         let target = p;
         for (const part of parts.slice(0, -1)) target = target[part] ||= {};
@@ -380,6 +454,8 @@
         else if (input.type === "number") target[key] = input.value === "" ? "" : Number(input.value);
         else target[key] = input.value;
       });
+      const toggle = document.getElementById('f-proxy.enabled');
+      if (toggle && !toggle.checked && !toggle.disabled) { p.proxy.host = ''; p.proxy.port = ''; }
     }
     async function save() {
       sync();
@@ -392,7 +468,10 @@
     async function load() {
       const response = await fetch("/api/config");
       const data = await response.json();
-      state.profiles = data.profiles; state.slots = data.slots;
+      if (!response.ok) throw new Error(data.error || '配置读取失败。');
+      state.profiles = data.profiles; state.slots = data.slots; state.plugins = data.plugins || [];
+      state.saved = Object.fromEntries(data.profiles.map(p=>[p.id,structuredClone(p)]));
+      if (!state.current && state.slots.td) state.current = state.slots.td;
       if (!state.current || !state.profiles.some((p) => p.id === state.current)) state.current = state.profiles[0]?.id || "";
       render();
     }
@@ -409,14 +488,14 @@
       document.querySelector("#f-baseUrl").value = ""; document.querySelector("#f-name").focus();
     };
     document.querySelector("#remove").onclick = () => {
-      const p = current(); if (!p || ["hnxk", "wz", "zy"].includes(p.id) || !confirm(`确定删除连接“${p.name}”吗？`)) return;
+      const p = current(); if (!p || Object.values(state.slots).includes(p.id) || !confirm(`确定删除连接“${p.name}”吗？`)) return;
       state.profiles = state.profiles.filter((item) => item.id !== p.id);
       state.current = state.profiles[0]?.id || ""; state.options = { environments: [], instances: [], databases: [] }; render();
     };
     for (const id of ["saveTop", "saveBottom"]) document.querySelector(`#${id}`).onclick = async () => { try { await save(); } catch (error) { setStatus(error.message, "error"); } };
     document.querySelector("#test").onclick = async () => {
       try {
-        sync(); await save();
+        setStatus("正在测试已保存的连接…");
         const response = await fetch("/api/test", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ profileId: state.current }) });
         const result = await response.json(); if (!response.ok) throw new Error(result.error || "连接失败。");
         setStatus(`连接成功：${result.user}`, "success");

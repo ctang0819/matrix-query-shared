@@ -1,0 +1,99 @@
+log_user 0
+set timeout 6
+set started [clock milliseconds]
+foreach name {gateway port user password ip host file bytes token} {
+    if {[gets stdin $name] < 0} {exit 20}
+}
+spawn /usr/bin/ssh -o StrictHostKeyChecking=yes -o ConnectTimeout=5 -o NumberOfPasswordPrompts=1 -p $port -- $user@$gateway
+expect {
+    -exact "$user@$gateway's password:" {send -- "$password\r"}
+    timeout {exit 21}
+    eof {exit 21}
+}
+unset password
+set passwordPromptAt [clock milliseconds]
+expect {
+    -re {([0-9]{3}): Publish-[^\r\n]*172\.240\.5\.40:22} {set publish $expect_out(1,string)}
+    -nocase "permission denied" {exit 22}
+    timeout {exit 23}
+    eof {exit 23}
+}
+set menuAt [clock milliseconds]
+send -- ":"
+after 200
+send -- "$publish \r"
+after 200
+send -- "\r"
+expect {
+    -re {[^[:space:]]+@Publish[^\r\n]*\$\s*$} {}
+    timeout {exit 24}
+    eof {exit 24}
+}
+set publishAt [clock milliseconds]
+# Reuse the bastion-to-target SSH connection across reads. The gateway session
+# itself is not multiplexed because GateShell shows a different clone menu.
+set sshTarget "ssh -n -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=2 -o ConnectionAttempts=1"
+if {![info exists ::env(MATRIX_ZY_SSH_TARGET_MULTIPLEX)] || $::env(MATRIX_ZY_SSH_TARGET_MULTIPLEX) ne "false"} {
+    append sshTarget { -o ControlMaster=auto -o ControlPath=/tmp/matrix-zy-t-$(id -u)-%C -o ControlPersist=300}
+}
+# Use the host keys already recorded on Publish.
+# Read only the verified host. A fixed discovery mode lists candidate log files;
+# normal mode reads only the requested fixed path.
+if {$file eq "__DISCOVER_LOGS__"} {
+    set remote "test \"\$(hostname -s)\" = $host || exit 42; find /home/admin/logs /opt/logs /app/logs /var/log -type f 2>/dev/null | base64"
+    set command [format {printf '\n%s_BEGIN\n'; %s -- %s '%s' 2>/dev/null; printf '\n%s_END:%%s\n' "$?"} $token $sshTarget $ip $remote $token]
+} else {
+    set marker [string first "__DISCOVER_LOGS__:" $file]
+    if {$marker == 0} {
+        set app [string range $file 18 end]
+        set remote "test \"\$(hostname -s)\" = $host || exit 42; find /home/admin/logs/${app}-service /home/admin/logs/service-${app} /home/admin/logs/app-${app} /home/admin/logs/${app} /home/admin/logs/bootstrap -type f 2>/dev/null | base64"
+        set command [format {printf '\n%s_BEGIN\n'; %s -- %s '%s' 2>/dev/null; printf '\n%s_END:%%s\n' "$?"} $token $sshTarget $ip $remote $token]
+    } else {
+    set appMarker [string first "__APP_LOG__:" $file]
+    if {$appMarker == 0} {
+        set spec [string range $file 12 end]
+        set separator [string first ":" $spec]
+        set app [string range $spec 0 [expr {$separator - 1}]]
+        set base [string range $spec [expr {$separator + 1}] end]
+        set remote [format {test "$(hostname -s)" = %s || exit 42
+selected=
+for d in /home/admin/logs/%s-service /home/admin/logs/service-%s /home/admin/logs/app-%s /home/admin/logs/%s; do
+    if test -d "$d"; then selected=$d; break; fi
+done
+test -n "$selected" || exit 43
+list=$(find "$selected" -maxdepth 2 -type f -name '%s*' -printf '%%T@ %%p\n' | sort -nr | sed -n '1,5p' | cut -d ' ' -f2-)
+test -n "$list" || exit 43
+{ printf '%%s\n' "$list" | while IFS= read -r f; do
+    case "$f" in *.gz) gzip -cd -- "$f" | tail -c %s ;; *) tail -c %s -- "$f" ;; esac
+    printf '\n'
+done; } | tail -c %s | base64} $host $app $app $app $app $base [expr {$bytes / 5 - 1}] [expr {$bytes / 5 - 1}] $bytes]
+        set encoded [string map {"\n" "" "\r" ""} [exec /usr/bin/base64 << $remote]]
+        set command [format {printf '\n%s_BEGIN\n'; %s -- %s 'printf %%s %s | base64 -d | bash -o pipefail' 2>/dev/null; printf '\n%s_END:%%s\n' "$?"} $token $sshTarget $ip $encoded $token]
+    } else {
+        set remote "test \"\$(hostname -s)\" = $host || exit 42; test -r $file || exit 43; tail -c $bytes -- $file | base64"
+        set command [format {printf '\n%s_BEGIN\n'; %s -- %s %s 2>/dev/null; printf '\n%s_END:%%s\n' "$?"} $token $sshTarget $ip [list $remote] $token]
+    }
+    }
+}
+match_max 1000000
+set timeout 25
+send -- "$command\r"
+expect {
+    -exact "\r\n${token}_BEGIN\r\n" {}
+    timeout {exit 26}
+    eof {exit 26}
+}
+set response [format {\r\n%s_END:([0-9]+)\r\n} $token]
+expect {
+    -re $response {
+        set status $expect_out(1,string)
+        if {$status eq "42"} {exit 27}
+        if {$status eq "43"} {exit 28}
+        if {$status ne "0"} {exit 25}
+        puts -nonewline [string range $expect_out(buffer) 0 end-[string length $expect_out(0,string)]]
+        puts stderr "ZY_TIMING [expr {$passwordPromptAt - $started}] [expr {$menuAt - $passwordPromptAt}] [expr {$publishAt - $menuAt}] [expr {[clock milliseconds] - $publishAt}]"
+    }
+    timeout {exit 26}
+    eof {exit 26}
+}
+send -- "exit\r"

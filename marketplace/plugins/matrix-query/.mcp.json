@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "matrix-query": {"command": "node", "args":["./scripts/launch.mjs"], "cwd": "."}
+  }
+}

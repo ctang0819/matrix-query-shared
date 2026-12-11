@@ -1,0 +1,11 @@
+{
+  "name": "matrix-unified-local",
+  "interface": {"displayName": "Matrix Query 本地"},
+  "plugins": [
+    {
+      "name": "matrix-query",
+      "source": {"source": "local", "path": "./plugins/matrix-query"},
+      "category": "Coding"
+    }
+  ]
+}

@@ -1,8 +1,70 @@
 import crypto from "node:crypto";
+import http from "node:http";
+import https from "node:https";
+import tls from "node:tls";
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
+import { SocksClient } from "socks";
 
 const execFile = promisify(execFileCallback);
+const proxyAgents = new Map();
+const SOCKS_SCHEMES = new Set(["socks5", "socks5h", "socks4", "socks4a"]);
+
+function socksScheme(proxy) {
+  const scheme = String(proxy?.scheme || "socks5").toLowerCase();
+  return SOCKS_SCHEMES.has(scheme) ? scheme : null;
+}
+
+function proxyConnectTimeoutMs() {
+  const seconds = Number(process.env.MATRIX_PROXY_CONNECT_TIMEOUT_SECONDS || 8);
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 30) * 1000 : 8000;
+}
+
+function createSocksAgent(proxy, secure, ignoreTls) {
+  const key = crypto.createHash("sha256").update(JSON.stringify([
+    proxy.host, proxy.port, proxy.username || "", proxy.password || "",
+    String(proxy.scheme || "socks5").toLowerCase(), secure, ignoreTls,
+  ])).digest("hex");
+  const cached = proxyAgents.get(key);
+  if (cached) return cached;
+  const Agent = secure ? https.Agent : http.Agent;
+  const agent = new Agent({ keepAlive: true, maxSockets: 8, maxFreeSockets: 4, timeout: 30000 });
+  agent.createConnection = (options, callback) => {
+    let settled = false;
+    const done = (error, socket) => {
+      if (settled) return;
+      settled = true;
+      callback(error, socket);
+    };
+    const scheme = String(proxy.scheme || "socks5").toLowerCase();
+    const type = scheme.startsWith("socks4") ? 4 : 5;
+    SocksClient.createConnection({
+      command: "connect",
+      destination: { host: options.host, port: Number(options.port) || (secure ? 443 : 80) },
+      timeout: proxyConnectTimeoutMs(),
+      proxy: {
+        host: proxy.host, port: Number(proxy.port), type,
+        ...(type === 5
+          ? (proxy.username ? { userId: proxy.username, password: proxy.password || "" } : {})
+          : { userId: proxy.username || "" }),
+      },
+    }).then(({ socket }) => {
+      if (!secure) {
+        done(null, socket);
+        return;
+      }
+      const tlsSocket = tls.connect({
+        socket,
+        servername: options.servername || options.host,
+        rejectUnauthorized: !ignoreTls,
+      });
+      tlsSocket.once("secureConnect", () => done(null, tlsSocket));
+      tlsSocket.once("error", error => { tlsSocket.destroy(); done(error); });
+    }).catch(error => done(error));
+  };
+  proxyAgents.set(key, agent);
+  return agent;
+}
 
 export class MatrixQueryError extends Error {
   constructor(message, options = {}) {
@@ -21,7 +83,7 @@ if (process.env.MATRIX_IGNORE_TLS !== "false") {
 
 export class MatrixClient {
   constructor(options = {}) {
-    this.baseUrl = options.baseUrl || "https://release.zy91.com:4443";
+    this.baseUrl = (options.baseUrl || "https://release.zy91.com:4443").replace(/\/+$/, "");
     this.apiPrefix = options.apiPrefix || "/v1";
     this.dataQueryPath = options.dataQueryPath || "/matrix/DBMS/data-query";
     this.fetch = options.fetch || globalThis.fetch;
@@ -31,6 +93,9 @@ export class MatrixClient {
     this.authInfo = null;
     this.userInfo = null;
     this.cookieJar = "";
+    this.authCacheIdentity = options.authCacheIdentity || null;
+    this.cacheIdentity = this.authCacheIdentity;
+    this.onAuthFailure = options.onAuthFailure || null;
   }
 
   static sha1(value) {
@@ -71,7 +136,9 @@ export class MatrixClient {
   }
 
   importSession(session = {}) {
-    this.baseUrl = session.baseUrl || this.baseUrl;
+    if (session.baseUrl && session.baseUrl.replace(/\/+$/, "") !== this.baseUrl) {
+      throw new MatrixQueryError("Cached Matrix session belongs to another endpoint.", { code: "SESSION_TARGET_MISMATCH" });
+    }
     this.dataQueryPath = session.dataQueryPath || this.dataQueryPath;
     // Keep proxy settings from the active profile.
     this.token = session.token || null;
@@ -82,11 +149,14 @@ export class MatrixClient {
 
   async requestViaCurl(url, options = {}) {
     const args = [
+      "-q",
       "--silent",
       "--show-error",
       "--location",
       "--dump-header",
       "-",
+      "--connect-timeout",
+      String(Math.round(proxyConnectTimeoutMs() / 1000)),
       "--request",
       options.method || "GET",
     ];
@@ -95,7 +165,7 @@ export class MatrixClient {
     }
     if (this.proxy?.host && this.proxy?.port) {
       const proxyScheme = this.proxy.scheme || "socks5";
-      args.push("--proxy", `${proxyScheme}://${this.proxy.host}:${this.proxy.port}`);
+      args.push("--noproxy", "", "--proxy", `${proxyScheme}://${this.proxy.host}:${this.proxy.port}`);
       if (this.proxy.username || this.proxy.password) {
         args.push("--proxy-user", `${this.proxy.username || ""}:${this.proxy.password || ""}`);
       }
@@ -115,6 +185,9 @@ export class MatrixClient {
       encoding: "utf8",
       signal: options.signal,
       timeout: 30000,
+    }).catch(error => {
+      const code = typeof error.code === "number" ? " (curl exit " + error.code + ")" : "";
+      throw new MatrixQueryError("Matrix proxy request failed" + code, { code: "MATRIX_PROXY_REQUEST_FAILED" });
     });
 
     const normalized = stdout.replace(/\r\n/g, "\n");
@@ -158,6 +231,58 @@ export class MatrixClient {
     };
   }
 
+  async requestViaSocks(url, options = {}) {
+    const method = options.method || "GET";
+    const send = (currentUrl, currentMethod, currentBody, redirects) => new Promise((resolve, reject) => {
+      const target = new URL(currentUrl);
+      const secure = target.protocol === "https:";
+      const request = (secure ? https : http).request({
+        hostname: target.hostname,
+        port: target.port || (secure ? 443 : 80),
+        path: target.pathname + target.search,
+        method: currentMethod,
+        headers: options.headers || {},
+        agent: createSocksAgent(this.proxy, secure, this.ignoreTls),
+        signal: options.signal,
+      }, response => {
+        const chunks = [];
+        response.on("data", chunk => chunks.push(chunk));
+        response.on("end", () => {
+          const status = response.statusCode || 0;
+          const location = response.headers.location;
+          if ([301, 302, 303, 307, 308].includes(status) && location && redirects < 5) {
+            const next = new URL(location, currentUrl).toString();
+            const nextMethod = status === 303 || ((status === 301 || status === 302) && currentMethod !== "GET" && currentMethod !== "HEAD")
+              ? "GET" : currentMethod;
+            resolve(send(next, nextMethod, nextMethod === "GET" ? undefined : currentBody, redirects + 1));
+            return;
+          }
+          const setCookie = Array.isArray(response.headers["set-cookie"])
+            ? response.headers["set-cookie"]
+            : response.headers["set-cookie"] ? [response.headers["set-cookie"]] : [];
+          const text = Buffer.concat(chunks).toString("utf8");
+          resolve({
+            ok: status >= 200 && status < 300,
+            status,
+            headers: {
+              get(name) {
+                const value = response.headers[String(name).toLowerCase()];
+                return Array.isArray(value) ? value.join(", ") : value ?? null;
+              },
+              getSetCookie() { return setCookie; },
+            },
+            text: async () => text,
+          });
+        });
+      });
+      request.setTimeout(30000, () => request.destroy(new Error("Matrix proxy request timed out.")));
+      request.on("error", reject);
+      if (currentBody != null) request.write(currentBody);
+      request.end();
+    });
+    return send(url, method, options.body, 0);
+  }
+
   mergeCookies(setCookieHeaders = []) {
     const cookieMap = new Map();
     if (this.cookieJar) {
@@ -193,8 +318,13 @@ export class MatrixClient {
       headers.authinfo = this.authInfo;
     }
 
-    const response = this.proxy
-      ? await this.requestViaCurl(url, {
+    const proxyMode = process.env.MATRIX_PROXY_MODE || "pool";
+    const usableProxy = this.proxy?.host && this.proxy?.port;
+    const proxyRequest = usableProxy && proxyMode !== "curl" && socksScheme(this.proxy)
+      ? this.requestViaSocks
+      : this.requestViaCurl;
+    const response = usableProxy
+      ? await proxyRequest.call(this, url, {
           method: options.method || "GET",
           headers,
           body: options.body,
@@ -227,6 +357,13 @@ export class MatrixClient {
       json = JSON.parse(text);
     } catch {}
 
+    const authCode = String(json?.code ?? json?.errorCode ?? "").toUpperCase();
+    const authFailed = response.status === 401 || ["401", "UNAUTHORIZED", "TOKEN_EXPIRED", "SESSION_EXPIRED", "NOT_LOGIN"].includes(authCode);
+    if (authFailed) {
+      this.onAuthFailure?.();
+      throw new MatrixQueryError("Matrix session expired; retry once with a refreshed client.", { code: "AUTH_EXPIRED" });
+    }
+
     return {
       ok: response.ok,
       status: response.status,
@@ -236,14 +373,40 @@ export class MatrixClient {
     };
   }
 
+  requireJson(response, operation) {
+    if (!response.ok) {
+      throw new MatrixQueryError(`${operation} failed (HTTP ${response.status}).`, {
+        code: response.status === 403 ? "PERMISSION_DENIED" : "MATRIX_HTTP_ERROR",
+      });
+    }
+    if (!response.json || typeof response.json !== "object" || Array.isArray(response.json)) {
+      throw new MatrixQueryError(`${operation} returned a non-JSON or invalid response.`, { code: "INVALID_MATRIX_RESPONSE" });
+    }
+    if (response.json.success === false) {
+      throw new MatrixQueryError(response.json.errorMsg || response.json.message || `${operation} failed.`, { code: "MATRIX_REQUEST_FAILED" });
+    }
+    return response.json;
+  }
+
+  requireArray(response, key, operation) {
+    const data = this.requireJson(response, operation).data;
+    if (!Array.isArray(data?.[key])) {
+      throw new MatrixQueryError(`${operation} returned no ${key} array.`, { code: "INVALID_MATRIX_RESPONSE" });
+    }
+    return data[key];
+  }
+
   async bootstrapCookies() {
     const redirectUrl = `${this.baseUrl}${this.dataQueryPath}`;
     await this.request(`/login?redirect=${encodeURIComponent(redirectUrl)}`);
   }
 
   async getPasswordMode() {
-    const response = await this.request("/apex/sso/password-mode/v2");
-    return response.json;
+    // APEX uses the login page origin to resolve the tenant on some Matrix hosts.
+    const response = await this.request("/apex/sso/password-mode/v2", {
+      headers: { referer: `${this.baseUrl}/login` },
+    });
+    return this.requireJson(response, "Password mode discovery");
   }
 
   async login({ username, password }) {
@@ -273,9 +436,8 @@ export class MatrixClient {
       },
       body: JSON.stringify(body),
     });
-    if (!response.json?.success) {
-      throw new Error(response.json?.message || response.text || "Login failed");
-    }
+    this.requireJson(response, "Matrix login");
+    if (!response.json?.success || !response.json.data?.token) throw new MatrixQueryError("Matrix login returned no valid session.", { code: "AUTH_FAILED" });
     this.token = response.json.data?.token || null;
     this.authInfo = response.json.data?.authInfo || null;
     return response.json;
@@ -285,19 +447,19 @@ export class MatrixClient {
     const response = await this.request("/kapi/apex-sso/getLoginUserInfo", {
       method: "POST",
     });
-    if (response.json?.success) {
+    if (response.ok && response.json?.success) {
       this.userInfo = response.json.data;
       this.token = this.userInfo?.token || this.token;
       this.authInfo = this.userInfo?.authInfo || this.authInfo;
     }
-    return response.json;
+    return this.requireJson(response, "Session validation");
   }
 
   async listEnvironments() {
     const response = await this.request(
       "/v1/appManage/env/list/withScene?envModel=currency-deploy&scene=dmpEnv"
     );
-    return response.json?.data?.envs || [];
+    return this.requireArray(response, "envs", "Environment discovery");
   }
 
   async findEnvironmentByName(name) {
@@ -307,7 +469,7 @@ export class MatrixClient {
 
   async listClusters() {
     const response = await this.request("/matrix-dbms/v1/cluster/list");
-    return response.json?.data?.dataSource || [];
+    return this.requireArray(response, "dataSource", "Cluster discovery");
   }
 
   async findClusterByName(name) {
@@ -328,7 +490,7 @@ export class MatrixClient {
         },
       }
     );
-    return response.json?.data?.dataSource || [];
+    return this.requireArray(response, "dataSource", "Instance discovery");
   }
 
   async listDatabasesWithSplit({ instanceId, needFilter = true }) {
@@ -342,7 +504,7 @@ export class MatrixClient {
         },
       }
     );
-    return response.json?.data?.SplitDatabaseInfos || [];
+    return this.requireArray(response, "SplitDatabaseInfos", "Database discovery");
   }
 
   async listLegacyDatabases(clusterId) {
@@ -367,7 +529,7 @@ export class MatrixClient {
         },
       }
     );
-    return response.json?.data?.tables || [];
+    return this.requireArray(response, "tables", "Table discovery");
   }
 
   async listColumns(clusterId, dbName, tableName) {
@@ -383,7 +545,7 @@ export class MatrixClient {
         },
       }
     );
-    return response.json?.data?.fields || [];
+    return this.requireArray(response, "fields", "Field discovery");
   }
 
   async getQueryLogs(sqlContent = "") {
@@ -430,17 +592,24 @@ export class MatrixClient {
       }),
     });
 
-    if (!response.json?.success) {
-      return response.json;
-    }
-
-    const rawRows = response.json?.data?.result || "[]";
-    let rows = [];
+    let result;
     try {
-      rows = JSON.parse(rawRows);
-    } catch {
-      rows = [];
+      result = this.requireJson(response, "SQL query");
+    } catch (error) {
+      if (error.code === "MATRIX_REQUEST_FAILED" && /\bunknown column\b/i.test(error.message)) {
+        throw new MatrixQueryError(error.message, {
+          code: "SQL_UNKNOWN_COLUMN",
+          hint: "在同一环境、实例和库中核对列名及表别名。可用 inspect_table 或 describe_table 确认字段后再重试。",
+        });
+      }
+      throw error;
     }
+    if (result.success !== true) throw new MatrixQueryError("SQL response did not confirm success.", { code: "INVALID_SQL_RESPONSE" });
+    const rawRows = result.data?.result;
+    let rows;
+    try { rows = typeof rawRows === "string" ? JSON.parse(rawRows) : rawRows; }
+    catch { throw new MatrixQueryError("SQL result contains invalid JSON.", { code: "INVALID_SQL_RESPONSE" }); }
+    if (!Array.isArray(rows)) throw new MatrixQueryError("SQL result is not a row array.", { code: "INVALID_SQL_RESPONSE" });
 
     return {
       ...response.json,
@@ -453,9 +622,6 @@ export class MatrixClient {
 
   async queryRows(options) {
     const result = await this.querySql(options);
-    if (!result?.success) {
-      throw new Error(result?.errorMsg || "Matrix SQL query failed");
-    }
-    return result.data?.rows || [];
+    return result.data.rows;
   }
 }

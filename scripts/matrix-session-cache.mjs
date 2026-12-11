@@ -1,172 +1,140 @@
+import { measureQueryStage, recordAuthMode } from './matrix-query-timing.mjs';
 import crypto from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { CACHE_DIR, findLegacyCacheFiles, SESSION_CACHE_PATH } from "./matrix-cache-paths.mjs";
-import { MatrixClient } from "./matrix-client.mjs";
+import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
+import path from "node:path";
+import { SESSION_CACHE_PATH } from "./matrix-cache-paths.mjs";
+import { MatrixClient, MatrixQueryError } from "./matrix-client.mjs";
 
-function getSessionTtlMs() {
-  const value = Number(process.env.MATRIX_SESSION_CACHE_TTL_HOURS || 12);
-  return value <= 0 ? Number.POSITIVE_INFINITY : value * 60 * 60 * 1000;
-}
+const clone = value => structuredClone(value);
+const normalizeBaseUrl = value => (value || "https://release.zy91.com:4443").replace(/\/+$/, "");
+const hash = value => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
-function makeCacheKey({ baseUrl, username }) {
-  return crypto
-    .createHash("sha1")
-    .update(`${baseUrl}::${username}`)
-    .digest("hex");
-}
-
-async function readCacheFile() {
-  try {
-    return JSON.parse(await readFile(SESSION_CACHE_PATH, "utf8"));
-  } catch (error) {
-    if (error && error.code === "ENOENT") {
-      const cache = await readLegacySessionCache();
-      if (!Object.keys(cache).length) {
-        return {};
-      }
-      await writeCacheFile(cache);
-      return cache;
-    }
-    throw error;
-  }
-}
-
-async function writeCacheFile(cache) {
-  await mkdir(CACHE_DIR, { recursive: true });
-  await writeFile(SESSION_CACHE_PATH, `${JSON.stringify(cache, null, 2)}\n`, "utf8");
-}
-
-function mergeSessionCaches(caches) {
-  const merged = {};
-  for (const cache of caches) {
-    for (const [key, entry] of Object.entries(cache || {})) {
-      if (Number(entry?.updatedAt || 0) > Number(merged[key]?.updatedAt || 0)) {
-        merged[key] = entry;
-      }
-    }
-  }
-  return merged;
-}
-
-async function readLegacySessionCache() {
-  const paths = await findLegacyCacheFiles("matrix-session-cache.json");
-  const caches = await Promise.all(
-    paths.map(async (filePath) => {
-      try {
-        return JSON.parse(await readFile(filePath, "utf8"));
-      } catch {
-        return {};
-      }
-    })
-  );
-  return mergeSessionCaches(caches);
-}
-
-function isFresh(entry) {
-  return Date.now() - Number(entry?.updatedAt || 0) <= getSessionTtlMs();
-}
-
-async function loadCachedSession({ baseUrl, username }) {
-  const cache = await readCacheFile();
-  const key = makeCacheKey({ baseUrl, username });
-  const entry = cache[key];
-  if (!entry) {
-    return null;
-  }
-  if (!isFresh(entry)) {
-    return null;
-  }
-  return entry.session || null;
-}
-
-async function loadAnyCachedSession({ baseUrl }) {
-  const cache = await readCacheFile();
-  const candidates = Object.values(cache)
-    .filter((entry) => entry?.session?.baseUrl === baseUrl && entry?.session?.token && isFresh(entry))
-    .sort((left, right) => Number(right.updatedAt || 0) - Number(left.updatedAt || 0));
-  if (candidates[0]?.session) {
-    return candidates[0].session;
-  }
-
-  // A stale stable cache must not hide a still-valid session from an older plugin version.
-  const legacyCache = await readLegacySessionCache();
-  const legacyCandidates = Object.values(legacyCache)
-    .filter((entry) => entry?.session?.baseUrl === baseUrl && entry?.session?.token && isFresh(entry))
-    .sort((left, right) => Number(right.updatedAt || 0) - Number(left.updatedAt || 0));
-  if (!legacyCandidates[0]?.session) {
-    return null;
-  }
-  await writeCacheFile(mergeSessionCaches([cache, legacyCache]));
-  return legacyCandidates[0].session;
-}
-
-async function saveCachedSession({ baseUrl, username, client }) {
-  const cache = await readCacheFile();
-  const key = makeCacheKey({ baseUrl, username });
-  cache[key] = {
-    updatedAt: Date.now(),
-    session: client.exportSession(),
-  };
-  await writeCacheFile(cache);
-}
-
-async function clearCachedSession({ baseUrl, username }) {
-  const cache = await readCacheFile();
-  const key = makeCacheKey({ baseUrl, username });
-  if (cache[key]) {
-    delete cache[key];
-    await writeCacheFile(cache);
-  }
-}
-
-export async function createAuthenticatedClient({
-  username,
-  password,
-  baseUrl,
-  proxy,
-}) {
-  const client = new MatrixClient({ baseUrl, proxy });
-  if (!username || !password) {
-    const cachedSession = await loadAnyCachedSession({ baseUrl: client.baseUrl });
-    if (cachedSession) {
-      client.importSession(cachedSession);
-      try {
-        const userInfo = await client.getLoginUserInfo();
-        if (userInfo?.success) {
-          return client;
-        }
-      } catch {}
-    }
-    throw new Error("Missing username/password and no valid cached Matrix session was found.");
-  }
-
-  const cachedSession = await loadCachedSession({
-    baseUrl: client.baseUrl,
-    username,
+/** No raw credentials enter metadata keys or diagnostic results. */
+export function authenticationCacheIdentity({ baseUrl, username, password, proxy, profileId } = {}) {
+  return hash({
+    version: 2,
+    baseUrl: normalizeBaseUrl(baseUrl),
+    profileId: profileId || process.env.MATRIX_PROFILE_ID || null,
+    username: username || null,
+    password: password || null,
+    proxy: proxy ? [proxy.scheme || "socks5", proxy.host || "", proxy.port || null, proxy.username || "", proxy.password || ""] : null,
   });
+}
 
-  if (cachedSession) {
-    client.importSession(cachedSession);
+function sessionTtlMs() {
+  const hours = Number(process.env.MATRIX_SESSION_CACHE_TTL_HOURS ?? 12);
+  return Number.isFinite(hours) ? (hours <= 0 ? Infinity : hours * 3_600_000) : 12 * 3_600_000;
+}
+
+function validationTtlMs() {
+  const seconds = Number(process.env.MATRIX_AUTH_VALIDATION_TTL_SECONDS ?? 60);
+  return Number.isFinite(seconds) ? Math.max(0, Math.min(seconds, 300)) * 1000 : 60_000;
+}
+
+export function createSessionStore(filePath = SESSION_CACHE_PATH) {
+  let queue = Promise.resolve();
+  async function read() {
     try {
-      const userInfo = await client.getLoginUserInfo();
-      if (userInfo?.success) {
-        await saveCachedSession({
-          baseUrl: client.baseUrl,
-          username,
-          client,
-        });
-        return client;
-      }
-    } catch {}
-    await clearCachedSession({ baseUrl: client.baseUrl, username });
+      const data = JSON.parse(await readFile(filePath, "utf8"));
+      return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+    } catch (error) {
+      if (error.code === "ENOENT" || error instanceof SyntaxError) return {};
+      throw error;
+    }
   }
-
-  await client.login({ username, password });
-  await client.getLoginUserInfo();
-  await saveCachedSession({
-    baseUrl: client.baseUrl,
-    username,
-    client,
-  });
-  return client;
+  function update(mutator) {
+    queue = queue.catch(() => undefined).then(async () => {
+      const cache = await read();
+      mutator(cache);
+      await mkdir(path.dirname(filePath), { recursive: true });
+      const tempPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
+      try {
+        await writeFile(tempPath, JSON.stringify(cache), { encoding: "utf8", mode: 0o600 });
+        await rename(tempPath, filePath);
+      } finally {
+        await unlink(tempPath).catch(error => { if (error.code !== "ENOENT") throw error; });
+      }
+    });
+    return queue;
+  }
+  return {
+    async get(key) { await queue; return (await read())[key] || null; },
+    set(key, entry) { return update(cache => { cache[key] = entry; }); },
+    delete(key) { return update(cache => { delete cache[key]; }); },
+  };
 }
+
+/** Each caller receives a fresh client; only validated auth snapshots are shared. */
+export function createAuthenticationManager({
+  createClient = options => new MatrixClient(options),
+  store = createSessionStore(),
+  now = Date.now,
+  validationTtl = validationTtlMs,
+  sessionTtl = sessionTtlMs,
+} = {}) {
+  const snapshots = new Map();
+  const inFlight = new Map();
+  const invalidated = new Set();
+
+  return function authenticate(options = {}) {
+    return measureQueryStage('authMs', () => authenticateSession(options));
+  };
+
+  async function authenticateSession(options) {
+    const baseUrl = normalizeBaseUrl(options.baseUrl);
+    const identity = authenticationCacheIdentity({ ...options, baseUrl });
+    const invalidate = () => { snapshots.delete(identity); invalidated.add(identity); };
+    const newClient = () => createClient({ ...options, baseUrl, authCacheIdentity: identity, onAuthFailure: invalidate });
+    const cached = snapshots.get(identity);
+    const isValidated = cached && !invalidated.has(identity) && now() - cached.validatedAt < validationTtl();
+    let snapshot = isValidated ? cached : null;
+    if (snapshot) recordAuthMode('memory');
+    if (!snapshot) {
+      if (!inFlight.has(identity)) {
+        const pending = (async () => {
+          recordAuthMode('sessionCheck');
+          const client = newClient();
+          const disk = invalidated.has(identity) ? null : await store.get(identity);
+          const prior = cached || disk;
+          let valid = false;
+          if (!invalidated.has(identity) && prior?.session && now() - prior.updatedAt <= sessionTtl()) {
+            client.importSession(clone(prior.session));
+            try { valid = (await client.getLoginUserInfo())?.success === true; }
+            catch (error) {
+              // A transport or parsing error is not evidence of expired credentials.
+              if (!["AUTH_EXPIRED", "AUTH_FAILED", "MATRIX_REQUEST_FAILED", "SESSION_TARGET_MISMATCH"].includes(error.code)) throw error;
+            }
+          }
+          if (!valid) {
+            recordAuthMode('login');
+            if (!options.username || !options.password) {
+              throw new MatrixQueryError("Provide the configured Matrix account; no validated session matches this identity.", { code: "AUTH_REQUIRED" });
+            }
+            // Fresh instance avoids retaining cookies from an invalid identity.
+            const loginClient = newClient();
+            await loginClient.login({ username: options.username, password: options.password });
+            const info = await loginClient.getLoginUserInfo();
+            if (info?.success !== true) throw new MatrixQueryError("Matrix session could not be validated.", { code: "AUTH_FAILED" });
+            client.importSession(loginClient.exportSession());
+          }
+          const result = { session: clone(client.exportSession()), updatedAt: now(), validatedAt: now() };
+          // Active proxy comes from config; avoid persisting another copy of proxy credentials.
+          delete result.session.proxy;
+          await store.set(identity, { session: result.session, updatedAt: result.updatedAt });
+          invalidated.delete(identity);
+          snapshots.set(identity, result);
+          return result;
+        })().finally(() => inFlight.delete(identity));
+        inFlight.set(identity, pending);
+      } else {
+        recordAuthMode('sharedWait');
+      }
+      snapshot = await inFlight.get(identity);
+    }
+    const client = newClient();
+    client.importSession(clone(snapshot.session));
+    return client;
+  }
+}
+
+export const createAuthenticatedClient = createAuthenticationManager();

@@ -1,0 +1,198 @@
+import { MatrixQueryError } from './matrix-client.mjs';
+import { measureQueryStage } from './matrix-query-timing.mjs';
+
+export function resolveLogEnv({ cluster, envCode } = {}, options = {}) {
+  const normalized = envCode?.replace(/\s+/g, '');
+  const clusters = options.clusters || { A: 'yhyy', B: 'yhyy-clusterb' };
+  const envCodes = options.envCodes || Object.values(clusters);
+  const defaultEnvCode = options.defaultEnvCode || 'yhyy';
+  const mapped = cluster ? clusters[cluster] : null;
+  if ((normalized && !envCodes.includes(normalized)) || (mapped && normalized && mapped !== normalized)) {
+    throw new MatrixQueryError(options.invalidMessage || '日志集群参数冲突或环境不支持；A=yhyy，B=yhyy-clusterb。', { code: 'INVALID_LOG_ENV' });
+  }
+  return mapped || normalized || defaultEnvCode;
+}
+
+function toSeconds(value) {
+  if (typeof value === 'number' || /^\d+(\.\d+)?$/.test(value)) {
+    const n = Number(value);
+    return Math.floor(n >= 1e12 ? n / 1000 : n);
+  }
+  // Matrix local timestamps use China Standard Time, independent of the host timezone.
+  const text = String(value).trim();
+  const iso = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(text)
+    ? text.replace(' ', 'T') + '+08:00' : text;
+  return Math.floor(Date.parse(iso) / 1000);
+}
+
+export function buildLogRequest(args = {}, now = Date.now(), options = {}) {
+  const envCode = resolveLogEnv(args, options);
+  if ((args.startTime == null) !== (args.endTime == null)) throw new MatrixQueryError('startTime 和 endTime 必须一起提供。', { code: 'INVALID_LOG_TIME' });
+  const end = args.endTime == null ? Math.floor(now / 1000) : toSeconds(args.endTime);
+  const start = args.startTime == null ? end - (args.lastMinutes ?? 5) * 60 : toSeconds(args.startTime);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) throw new MatrixQueryError('日志时间范围无效。', { code: 'INVALID_LOG_TIME' });
+  const filterIs = ['appCode', 'podName', 'traceId'].filter(key => args[key]).map(key => `${key}:${args[key]}`);
+  filterIs.push(`envCode:${envCode}`);
+  return { envCode, indexMode: args.indexMode || 'error_log', startTime: String(start), endTime: String(end), filterIs, ...(args.message ? { message: args.message } : {}) };
+}
+
+export async function logApi(client, endpoint, body) {
+  const response = await measureQueryStage('matrixRequestMs', () => client.request(
+    `${client.apiPrefix}/logManage/logSearch/${endpoint}`, body ? {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    } : {}));
+  if (!response.ok || response.json?.success !== true) {
+    throw new MatrixQueryError(response.json?.errorMsg || response.json?.message || `日志接口失败 (HTTP ${response.status})`, { code: 'LOG_QUERY_FAILED' });
+  }
+  return response.json.data;
+}
+
+function cleanHighlight(value) {
+  return typeof value === 'string' ? value.replace(/<span\b[^>]*>/gi, '').replace(/<\/span>/gi, '') : value;
+}
+
+export function logOutputSchema(z) {
+  return {
+    detail: z.enum(['summary', 'full']).default('summary').describe('默认返回日志摘要。需要完整异常堆栈或原始字段时使用 full。'),
+    limit: z.number().int().min(1).max(1000).optional().describe('默认摘要 10 条，完整模式 50 条。'),
+    offset: z.number().int().min(0).default(0),
+  };
+}
+
+const summaryFields = ['time', 'timestamp', '@timestamp', '__time__', 'logTime', 'level', 'appCode', 'podName', 'traceId', 'message'];
+const mqIdentityFields = ['topicName', 'topic', 'msgId', 'messageId'];
+const usableTraceId = value => typeof value === 'string' && value.length > 0 && value.length <= 512 && !/\s/.test(value);
+
+function refinementFor(rows, filters, nextWindows) {
+  const addFilters = ['traceId', 'podName', 'appCode', 'message'].filter(key => !filters[key]);
+  const sampleCandidates = {};
+  for (const key of ['appCode', 'podName']) {
+    if (filters[key]) continue;
+    const counts = new Map();
+    for (const row of rows) {
+      const value = cleanHighlight(row[key]);
+      if (typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,128}$/.test(value)) {
+        counts.set(value, (counts.get(value) ?? 0) + 1);
+      }
+    }
+    if (counts.size) sampleCandidates[key] = [...counts]
+      .sort((left, right) => right[1] - left[1])
+      .slice(0, 3).map(([value, sampleHits]) => ({value, sampleHits}));
+  }
+  return {
+    strategy: nextWindows.length ? 'split_window_or_filter' : 'narrow_by_clue',
+    addFilters,
+    ...(Object.keys(sampleCandidates).length ? {sampleCandidates} : {}),
+    note: '按故障线索选择过滤条件。样本候选只来自当前批次，收窄后只代表新的筛选范围。',
+  };
+}
+
+export async function queryLogs(client, args, options = {}) {
+  const request = buildLogRequest(args, Date.now(), options);
+  const data = await logApi(client, 'query', request);
+  if (Array.isArray(data?.logs) && data.logs.length === 0 && typeof options.shellFallback === 'function') {
+    const fallback = await options.shellFallback({ client, args, request });
+    if (fallback?.logs?.length) return { ...fallback, indexResult: { target: { envCode: request.envCode, indexMode: request.indexMode }, total: data.total ?? 0 } };
+  }
+  if (!Array.isArray(data?.logs)) throw new MatrixQueryError('日志接口未返回 logs 数组。', { code: 'INVALID_LOG_RESPONSE' });
+  const detail = args.detail ?? 'summary';
+  const offset = args.offset ?? 0;
+  const limit = args.limit ?? (detail === 'full' ? 50 : 10);
+  const page = data.logs.slice(offset, offset + limit);
+  const logs = page.map(row => {
+    if (detail === 'full') return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, cleanHighlight(value)]));
+    const fields = options.includeMqIdentity ? [...summaryFields, ...mqIdentityFields] : summaryFields;
+    const summary = Object.fromEntries(fields.filter(key => ['string', 'number'].includes(typeof row[key]))
+      .map(key => [key, cleanHighlight(row[key])]));
+    for (const key of Object.keys(summary)) {
+      const value = summary[key];
+      const maxLength = key === 'message' ? 600 : 512;
+      if (typeof value === 'string' && value.length > maxLength) {
+        if (key === 'traceId' || mqIdentityFields.includes(key)) delete summary[key];
+        else summary[key] = value.slice(0, maxLength) + '…';
+        if (key === 'message') summary.messageTruncated = true;
+      }
+    }
+    return summary;
+  });
+  const hasMore = offset + logs.length < data.logs.length;
+  const cluster = options.clusterLabels?.[request.envCode] || (request.envCode === 'yhyy' ? 'A' : request.envCode === 'yhyy-clusterb' ? 'B' : null);
+  const {envCode, indexMode, startTime, endTime} = request;
+  const filters = Object.fromEntries(['appCode', 'podName', 'traceId', 'message'].filter(key => args[key]).map(key => [key, args[key]]));
+  const timeRange = {startTime, endTime, timezone: 'Asia/Shanghai'};
+  const nextOffset = hasMore ? offset + logs.length : null;
+  const total = data.total ?? null;
+  const reportedTotal = total !== null && total !== '' && Number.isSafeInteger(Number(total)) && Number(total) >= 0 ? Number(total) : null;
+  const backendHasMore = reportedTotal === null || reportedTotal < data.logs.length
+    ? null : reportedTotal > data.logs.length;
+  // Overlap the midpoint by one second because the backend's end-boundary
+  // inclusion rule has not been verified. Keep each window's coverage separate.
+  const start = Number(startTime), end = Number(endTime);
+  const midpoint = Math.floor((start + end) / 2);
+  const nextWindows = backendHasMore === true && end - start >= 4 ? [
+    {startTime, endTime: String(midpoint + 1)},
+    {startTime: String(midpoint), endTime},
+  ] : [];
+  const traceIds = new Set(logs.map(row => typeof row.traceId === 'string' ? row.traceId.trim() : '')
+    .filter(usableTraceId));
+  const nextActions = [];
+  if (options.toolPrefix) {
+    for (const traceId of [...traceIds].slice(0, 3)) {
+      nextActions.push({tool: `${options.toolPrefix}_matrix_trace`, arguments: {envCode, traceId}});
+    }
+    if (hasMore) {
+      nextActions.push({tool: `${options.toolPrefix}_matrix_logs`, arguments: {envCode, indexMode, startTime, endTime, ...filters, detail, limit, offset: nextOffset}});
+    }
+  }
+  return {
+    target: {envCode, ...(cluster ? {cluster} : {}), indexMode},
+    timeRange, filters, detail, logs, total, backendReturned: data.logs.length,
+    returned: logs.length, offset, hasMore, nextOffset,
+    ...(detail === 'full' ? {histograms: data.histograms ?? []} : {}),
+    ...(indexMode === 'error_log' && offset === 0 && !data.logs.some(row => usableTraceId(typeof row.traceId === 'string' ? cleanHighlight(row.traceId).trim() : null)) ? {
+      logStoreHint: {indexMode: 'app_log', purpose: '查请求入口或 traceId 时，使用原时间窗和适用的业务线索。先确认目标环境支持该日志库。'},
+    } : {}),
+    coverage: {
+      complete: backendHasMore === false && !hasMore && offset === 0,
+      pagination: 'backend-batch-slice',
+      backendHasMore,
+      backendTotal: reportedTotal,
+      backendReturned: data.logs.length,
+      requested: {startTime, endTime, timezone: 'Asia/Shanghai'},
+      returned: {offset, limit: logs.length},
+      ...(backendHasMore === true ? {
+        reason: 'backend_more_rows', refinement: refinementFor(data.logs, filters, nextWindows),
+      } : {}),
+      ...(nextWindows.length ? {nextWindows, windowOverlapSeconds: 1} : {}),
+      ...(backendHasMore === null ? {reason: 'backend_total_unknown'} : {}),
+      ...(backendHasMore === true ? {note: nextWindows.length
+        ? '后端只返回部分日志。按故障线索加筛选条件，或查询更小的时间窗。'
+        : '后端只返回部分日志，时间窗已无法继续安全拆分。按故障线索收窄查询。'} : {}),
+      ...(backendHasMore === null ? {note: '后端返回的总数缺失或不一致，查询覆盖范围未知。'} : {}),
+    },
+    ...(nextActions.length ? {nextActions} : {}),
+  };
+}
+
+export function registerScopedLogTools(server, { z, makeClient, toolResult, errorResult, toolPrefix, label, scope }) {
+  const target = {
+    ...(scope.clusters && Object.keys(scope.clusters).length ? { cluster: z.enum(Object.keys(scope.clusters)).optional() } : {}),
+    envCode: z.string().optional(),
+  };
+  const register = (suffix, description, inputSchema, handler) => server.registerTool(`${toolPrefix}_matrix_${suffix}`, {
+    description, inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  }, async args => {
+    try { return toolResult(await handler(await makeClient({}), args), `${label} Matrix 日志查询结果`); }
+    catch (error) { return errorResult(error); }
+  });
+  register('log_stores', `列出${label}可查询的日志库。`, target, async (client, args) => {
+    const envCode = resolveLogEnv(args, scope);
+    return { envCode, stores: await logApi(client, `indexModeList?envCode=${encodeURIComponent(envCode)}`) };
+  });
+  register('logs', `查询${label}应用日志，可按 appCode、Pod、traceId 和关键词过滤。`, {
+    ...target, indexMode: z.string().min(1).default('error_log'), appCode: z.string().optional(),
+    podName: z.string().optional(), traceId: z.string().optional(), message: z.string().optional(),
+    startTime: z.union([z.string(), z.number()]).optional(), endTime: z.union([z.string(), z.number()]).optional(),
+    lastMinutes: z.number().int().min(1).max(43200).default(5), ...logOutputSchema(z),
+  }, (client, args) => queryLogs(client, args, { ...scope, toolPrefix }));
+}

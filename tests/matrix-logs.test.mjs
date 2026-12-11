@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildLogRequest, resolveLogEnv, queryLogs} from '../scripts/matrix-logs.mjs';
+
+test('cluster routing rejects conflicts and normalizes UI whitespace', () => {
+  assert.equal(resolveLogEnv({cluster:'B'}), 'yhyy-clusterb');
+  assert.equal(resolveLogEnv({envCode:'yhyy- clusterb'}), 'yhyy-clusterb');
+  assert.throws(() => resolveLogEnv({cluster:'B',envCode:'yhyy'}));
+  assert.throws(() => resolveLogEnv({envCode:'other'}));
+});
+test('time conversion and filters match verified Matrix wire format', () => {
+  assert.deepEqual(buildLogRequest({cluster:'B',startTime:'2026-11-13 09:05:00',endTime:'2026-11-13T09:06:00+08:00',traceId:'abc',message:'failed'}), {
+    envCode:'yhyy-clusterb',indexMode:'error_log',startTime:'1794531900',endTime:'1794531960',filterIs:['traceId:abc','envCode:yhyy-clusterb'],message:'failed',
+  });
+  assert.equal(buildLogRequest({startTime:1794531900000,endTime:1794531960}).startTime,'1794531900');
+  assert.equal(buildLogRequest({},1794531960000).startTime,'1794531660');
+  assert.throws(() => buildLogRequest({startTime:'invalid',endTime:1794531960}));
+  assert.throws(() => buildLogRequest({endTime:1794531960}));
+  assert.throws(() => buildLogRequest({startTime:20,endTime:10}));
+});
+test('normalizes highlighter without truncating stack and reports slice coverage', async () => {
+  let request;
+  const c={apiPrefix:'/v1',request:async(path,options)=>{request={path,body:JSON.parse(options.body)};return {ok:true,json:{success:true,data:{total:400,logs:[{message:'first'},{traceId:"<span style='background-color:yellow'>abc</span>",message:'failure\n\tat method(File.java:123)\n<xml>payload</xml>'},{message:'third'}]}}};}};
+  const r=await queryLogs(c,{cluster:'B',offset:1,limit:1,detail:'full'});
+  assert.equal(request.path,'/v1/logManage/logSearch/query');
+  assert.equal(request.body.envCode,'yhyy-clusterb');
+  assert.equal(r.logs[0].traceId,'abc');
+  assert.match(r.logs[0].message, /\n\tat method/);
+  assert.match(r.logs[0].message, /<xml>payload<\/xml>/);
+  assert.equal(r.total,400);assert.equal(r.backendReturned,3);assert.equal(r.hasMore,true);assert.equal(r.nextOffset,2);
+  await assert.rejects(queryLogs({apiPrefix:'/v1',request:async()=>({ok:true,status:200,json:{success:false,errorMsg:'permission denied'}})},{}),/permission denied/);
+});
+
+test('summary preserves complete trace identifiers and fixed pagination filters', async () => {
+  const c = {apiPrefix:'/v1', request: async () => ({ok:true, json:{success:true, data:{
+    total: 15,
+    logs: Array.from({length:12}, () => ({traceId:'<span>trace-1</span>', message:'x'.repeat(3000), raw:'extra'})),
+  }}})};
+  const result = await queryLogs(c, {cluster:'B', appCode:'hbos-mc', startTime:1794531900, endTime:1794531960}, {toolPrefix:'yh'});
+  assert.equal(result.returned, 10);
+  assert.equal(result.logs[0].messageTruncated, true);
+  assert.equal(result.logs[0].raw, undefined);
+  assert.equal(result.coverage.backendHasMore, true);
+  assert.deepEqual(result.nextActions, [
+    {tool:'yh_matrix_trace', arguments:{envCode:'yhyy-clusterb', traceId:'trace-1'}},
+    {tool:'yh_matrix_logs', arguments:{envCode:'yhyy-clusterb', indexMode:'error_log', startTime:'1794531900', endTime:'1794531960', appCode:'hbos-mc', detail:'summary', limit:10, offset:10}},
+  ]);
+});
+
+test('falls back to shell search only when the index has no logs', async () => {
+  let called = 0;
+  const fallback = async ({request}) => { called++; return {target:{envCode:request.envCode}, logs:[{podName:'app-1',message:'live'}], returned:1}; };
+  const client = {apiPrefix:'/v1', request: async () => ({ok:true, json:{success:true, data:{total:0, logs:[]}}})};
+  const result = await queryLogs(client, {appCode:'app', message:'trace', cluster:'A'}, {shellFallback:fallback});
+  assert.equal(called, 1);
+  assert.equal(result.source, undefined);
+  assert.equal(result.logs[0].message, 'live');
+  const noFallback = await queryLogs(client, {appCode:'app'}, {shellFallback:async () => ({logs:[]})});
+  assert.equal(noFallback.logs.length, 0);
+});
+
+test('capped indexed logs suggest bounded overlapping windows without asserting full coverage', async () => {
+  const c = {apiPrefix:'/v1', request:async()=>({ok:true,json:{success:true,data:{total:200,logs:[{message:'sample'}]}}})};
+  const r = await queryLogs(c, {startTime:100,endTime:110});
+  assert.deepEqual(r.coverage.nextWindows, [{startTime:'100',endTime:'106'},{startTime:'105',endTime:'110'}]);
+  assert.equal(r.coverage.complete,false);
+  const short = await queryLogs(c, {startTime:100,endTime:102});
+  assert.equal(short.coverage.nextWindows,undefined);
+});
+
+test('dense logs recommend clue filters when the window can no longer be split', async () => {
+  const client={apiPrefix:'/v1',request:async()=>({ok:true,json:{success:true,data:{total:265,logs:Array.from({length:100},(_,i)=>({appCode:i<80?'orders':'billing',podName:i<80?'orders-1':'billing-2',message:'sample'}))}}})};
+  const result=await queryLogs(client,{startTime:100,endTime:102,limit:100,indexMode:'error_log'});
+  assert.equal(result.coverage.nextWindows,undefined);
+  assert.equal(result.coverage.refinement.strategy,'narrow_by_clue');
+  assert.deepEqual(result.coverage.refinement.sampleCandidates.appCode,[{value:'orders',sampleHits:80},{value:'billing',sampleHits:20}]);
+  assert.deepEqual(result.coverage.refinement.addFilters,['traceId','podName','appCode','message']);
+  assert.equal(result.logStoreHint.indexMode,'app_log');
+});
+
+test('backend total below its returned batch is coverage unknown', async () => {
+  const client={apiPrefix:'/v1',request:async()=>({ok:true,json:{success:true,data:{total:5,logs:Array.from({length:10},()=>({message:'sample'}))}}})};
+  const result=await queryLogs(client,{startTime:100,endTime:120,limit:100});
+  assert.equal(result.coverage.backendHasMore,null);
+  assert.equal(result.coverage.complete,false);
+  assert.equal(result.coverage.reason,'backend_total_unknown');
+});
