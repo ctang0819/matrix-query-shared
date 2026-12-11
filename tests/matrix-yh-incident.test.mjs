@@ -47,7 +47,7 @@ test('correlates clues on cluster B, preserves partial failures and orders times
         assert.fail('unexpected Matrix request: ' + pathname);
     }
   }};
-  const result = await investigateYhIncident(client, {...window, cluster: 'B', podName: 'pod-1', appCode: 'test-app', includeDeployments: true});
+  const result = await investigateYhIncident(client, {...window, cluster: 'B', podName: 'pod-1', appCode: 'test-app', includeDeployments: true, followTraces: true});
   assert.deepEqual(result.target, {cluster: 'B', envCode: 'yhyy-clusterb'});
   assert.deepEqual(result.timeline.map(event => event.time.slice(11, 19)), ['10:00:30', '10:00:31', '10:01:00', '10:02:00', '10:04:00']);
   assert.equal(requests.filter(path => path.endsWith('/mq/message')).length, 1);
@@ -68,6 +68,24 @@ test('correlates clues on cluster B, preserves partial failures and orders times
   assert.deepEqual(bySource.pods.result.rows.map(row => row.name), ['pod-1']);
   assert.equal(result.coverage.complete, false);
   assert.equal(result.coverage.eventsWithoutTime, 1);
+});
+
+test('derived traces are opt-in so a log-only clue returns without paying for them', async () => {
+  const client = {baseUrl, apiPrefix: '/v1', async request(path) {
+    const {pathname} = new URL(path, baseUrl);
+    if (pathname === '/v1/logManage/logSearch/query') {
+      return ok({total: 1, logs: [{time: '2026-12-04 10:00:30', traceId: 'trace-1', message: 'boom'}]});
+    }
+    assert.fail('derived trace should not be queried: ' + pathname);
+  }};
+  const result = await investigateYhIncident(client, {...window, cluster: 'A', appCode: 'test-app'});
+  assert.equal(result.sources.some(source => source.source === 'trace'), false);
+  assert.equal(result.coverage.traceFollowUp, 'skipped');
+  assert.equal(result.coverage.traceCandidatesOmitted, 0);
+  assert(result.nextActions.some(action => action.tool.endsWith('_matrix_trace') &&
+    action.arguments.traceId === 'trace-1'));
+  const followed = await investigateYhIncident(client, {...window, cluster: 'A', appCode: 'test-app', followTraces: true});
+  assert.equal(followed.coverage.traceFollowUp, 'followed');
 });
 
 test('an empty complete log result is no_match instead of ok', async () => {

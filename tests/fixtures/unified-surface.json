@@ -1383,7 +1383,7 @@
   },
   {
    "name": "matrix_investigate",
-   "description": "根据应用、日志关键词、traceId、MQ 或故障时间汇总只读排查证据。",
+   "description": "根据应用、日志关键词、traceId、MQ 或故障时间汇总只读排查证据。默认只查日志、MQ 与 Pod；传 followTraces:true 才额外跟随日志里的 traceId 取 1 条链路摘要。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -1496,6 +1496,10 @@
      },
      "compareClusters": {
       "type": "boolean"
+     },
+     "followTraces": {
+      "type": "boolean",
+      "description": "跟随日志里的 traceId 取链路摘要。默认 false：日志与 Pod 立即返回，链路按 nextActions 单独调用可省一次 1 秒级阻塞。"
      }
     },
     "required": [

@@ -9,6 +9,9 @@ import { queryYhDeployments } from './matrix-yh-deployments.mjs';
 const TOOL = 'yh_matrix_';
 const ENDPOINT = 'http://matrix.hzyhyy.cn';
 const MAX_FOLLOWUPS = 2;
+// One followed trace is enough to show where the time went; a second costs
+// another second of blocking on the same serialized path.
+const TRACE_FOLLOWUPS = 1;
 const LOG_LIMIT = 15;
 const POD_LIMIT = 20;
 const TIMEZONE = 'Asia/Shanghai';
@@ -81,6 +84,7 @@ export async function investigateYhIncident(client, args, range = windowFor(args
     },
   };
   const { envCode, startTime, endTime } = range;
+  const followTraces = args.followTraces === true;
   const cluster = envCode === 'yhyy' ? 'A' : 'B';
   const window = {envCode, startTime, endTime};
   const sources = [];
@@ -117,13 +121,19 @@ export async function investigateYhIncident(client, args, range = windowFor(args
   })));
 
   const traceIds = new Set();
+  const traceCandidates = new Set();
   const messagePairs = new Map();
-  function addTrace(traceId) {
-    if (!traceId || traceIds.has(traceId)) return;
-    traceIds.add(traceId);
+  // `follow` is false for trace IDs harvested from log rows: those queries can
+  // only start after the log response, so following them adds their full
+  // latency to every call. nextActions still names the calls to make instead.
+  function addTrace(traceId, {follow = followTraces} = {}) {
+    if (!traceId || traceCandidates.has(traceId)) return;
+    traceCandidates.add(traceId);
     const call = {envCode, traceId};
-    if (traceIds.size > MAX_FOLLOWUPS) {
-      if (traceIds.size === MAX_FOLLOWUPS + 1) nextActions.push({tool: TOOL + 'trace', arguments: call});
+    if (!follow) { nextActions.push({tool: TOOL + 'trace', arguments: call}); return; }
+    traceIds.add(traceId);
+    if (traceIds.size > TRACE_FOLLOWUPS) {
+      if (traceIds.size === TRACE_FOLLOWUPS + 1) nextActions.push({tool: TOOL + 'trace', arguments: call});
       return;
     }
     tasks.push(collect('trace', {traceId}, async () => {
@@ -169,7 +179,7 @@ export async function investigateYhIncident(client, args, range = windowFor(args
     tasks.push(collect('deployments', target, () => queryYhDeployments(scopedClient, { ...target, pageSize: 5 })));
     nextActions.push({tool: TOOL + 'deployments', arguments: target});
   }
-  addTrace(args.traceId);
+  addTrace(args.traceId, {follow: true});
   if (args.msgId) addMessage({topicName: args.topicName, msgId: args.msgId});
   if (args.topicName) {
     tasks.push(collect('mq_subscriptions', {topicName: args.topicName}, async () => {
@@ -270,7 +280,7 @@ export async function investigateYhIncident(client, args, range = windowFor(args
     }
   }
   timeline.sort((a, b) => a.timeMs - b.timeMs);
-  const traceCandidatesOmitted = Math.max(0, traceIds.size - MAX_FOLLOWUPS);
+  const traceCandidatesOmitted = followTraces ? Math.max(0, traceIds.size - TRACE_FOLLOWUPS) : 0;
   const messageCandidatesOmitted = Math.max(0, messagePairs.size - MAX_FOLLOWUPS);
   return {
     target: {cluster, envCode},
@@ -280,6 +290,7 @@ export async function investigateYhIncident(client, args, range = windowFor(args
       complete: !traceCandidatesOmitted && !messageCandidatesOmitted && !eventsWithoutTime &&
         sources.every(item => item.status === 'ok' || item.status === 'no_match'),
       traceCandidatesOmitted, messageCandidatesOmitted, eventsWithoutTime,
+      traceFollowUp: followTraces ? 'followed' : 'skipped',
       scope: '仅覆盖本次查询来源。时间范围用于日志筛选，Trace 和 MQ 按 ID 查询，Pod 为读取时的快照。发布记录只查最近 5 条，窗口内的发布进入时间线。',
     },
   };
@@ -292,6 +303,7 @@ export function registerYhIncidentTool(server, { z, makeClient, toolResult, erro
     description: '余杭一院只读故障排查。按应用、Pod、traceId、Topic、日志关键词或明确时间段关联日志、链路、MQ 和 Pod 监控，返回北京时间线及各来源的覆盖状态。订单号可作为日志关键词。',
     inputSchema: {
       includeDeployments: z.boolean().default(false).describe('有 appCode 时附带最近 5 条发布记录。'),
+      followTraces: z.boolean().default(false).describe('跟随日志里的 traceId 取 1 条链路摘要。默认 false：日志与 Pod 立即返回，链路按 nextActions 单独调用。'),
       compareClusters: z.boolean().default(false).describe('在相同时间段分别查询 A/B 集群。省略 cluster、envCode、mqInstanceId。'),
       cluster: z.enum(['A', 'B']).optional(),
       envCode: z.enum(['yhyy', 'yhyy-clusterb']).optional(),

@@ -11,6 +11,7 @@ import { queryZyLogs } from './matrix-zy-logs.mjs';
 import { analyzeTrace } from './matrix-trace-analysis.mjs';
 import { elapsedMs } from './matrix-query-timing.mjs';
 import { summarizeMqCluster } from './matrix-unified-result.mjs';
+import { deriveFindings, logLevelCounts } from './matrix-findings.mjs';
 
 const archive = createDiagnosisArchive();
 const backends = createBackends({preload: process.env.MATRIX_UNIFIED_TEST_PRELOAD});
@@ -59,6 +60,7 @@ const investigative = {
   appCode: string, podName: string, traceId: string, keyword: string, topicName: string, msgId: string, indexMode: string,
   startTime: time, endTime: time, lastMinutes: {type: 'integer', minimum: 1, maximum: 60},
   includeDeployments: {type: 'boolean'}, compareClusters: {type: 'boolean'},
+  followTraces: {type: 'boolean', description: '跟随日志里的 traceId 取链路摘要。默认 false：日志与 Pod 立即返回，链路按 nextActions 单独调用可省一次 1 秒级阻塞。'},
 };
 const archiveContextInput = z.toJSONSchema(archiveContextSchema, {target: 'draft-7'});
 delete archiveContextInput.$schema;
@@ -86,7 +88,7 @@ const baseTools = [
     indexMode: {type: 'string', minLength: 1, maxLength: 120},
     lastMinutes: {type: 'integer', minimum: 1, maximum: 60},
   }),
-  describe('investigate', '根据应用、日志关键词、traceId、MQ 或故障时间汇总只读排查证据。', investigative),
+  describe('investigate', '根据应用、日志关键词、traceId、MQ 或故障时间汇总只读排查证据。默认只查日志、MQ 与 Pod；传 followTraces:true 才额外跟随日志里的 traceId 取 1 条链路摘要。', investigative),
 ];
 
 function buildToolList() {
@@ -178,14 +180,25 @@ function errorStatus(error) {
   return 'error';
 }
 
+// Each entry warms a different backend host. `envs` validates the session;
+// `log_stores` and `monitor_clusters` open the log platform and Grafana
+// connections. Without them the first real logs/monitor call pays that setup
+// itself: measured 1469ms median cold vs 345ms when the hosts were warm.
+const PREWARM_OPERATIONS = ['envs', 'log_stores', 'monitor_clusters'];
+
 function prewarm(profile, backend) {
   if (!prewarmEnabled || prewarmedProfiles.has(profile) || !backend.routes.has('envs')) return;
   prewarmedProfiles.add(profile);
   // Run after the capabilities response leaves; this validates the session and
   // populates the discovery cache without delaying the caller.
   setTimeout(() => {
-    void invoke('envs', {profile}, {}, undefined, backend)
-      .catch(() => prewarmedProfiles.delete(profile));
+    const operations = PREWARM_OPERATIONS.filter(operation => backend.routes.has(operation));
+    void Promise.allSettled(operations.map(operation => invoke(operation, {profile}, {}, undefined, backend)))
+      .then(results => {
+        // A failed envs probe means the profile is not usable yet; let a later
+        // capabilities call try again instead of caching the failure.
+        if (results[0]?.status === 'rejected') prewarmedProfiles.delete(profile);
+      });
   }, 0);
 }
 
@@ -403,10 +416,11 @@ async function investigate(target, args, signal, backend) {
     }
   }
   const {appCode, podName, traceId, keyword, topicName, msgId, indexMode, compareClusters, includeDeployments} = args;
+  const followTraces = args.followTraces === true;
   if (args.lastMinutes !== undefined && (!Number.isInteger(args.lastMinutes) || args.lastMinutes < 1 || args.lastMinutes > 60)) {
     fail('INVALID_ARGUMENT', 'lastMinutes 必须在 1 到 60 分钟之间。');
   }
-  for (const key of ['compareClusters', 'includeDeployments']) {
+  for (const key of ['compareClusters', 'includeDeployments', 'followTraces']) {
     if (args[key] !== undefined && typeof args[key] !== 'boolean') fail('INVALID_ARGUMENT', key + ' 必须为布尔值。');
   }
   if (msgId && !topicName) fail('INCIDENT_TOPIC_REQUIRED', '查询消息 ID 时需要 Topic。');
@@ -458,8 +472,12 @@ async function investigate(target, args, signal, backend) {
     const logResult = await logs;
     const traceIds = [...new Set([traceId, ...(logResult.data?.logs || []).map(row => row.traceId)]
       .filter(value => typeof value === 'string' && value.trim() && value.length <= 512))];
+    // Derived traces only start after logs return, so following them adds their
+    // whole latency to every call. Off by default; nextActions carries the exact
+    // matrix_trace calls so a caller that needs a chain pays for one it names.
+    const followLimit = followTraces ? 1 : 0;
     const alreadyStarted = new Set(traceId ? [traceId] : []);
-    for (const id of traceIds.slice(0, 2)) {
+    for (const id of traceIds.slice(0, followLimit)) {
       if (!alreadyStarted.has(id)) {
         alreadyStarted.add(id);
         steps.push(step('trace', {traceId: id, detail: 'summary'}));
@@ -478,10 +496,26 @@ async function investigate(target, args, signal, backend) {
       }
       return [];
     }).sort((left, right) => left.time.localeCompare(right.time));
-    const complete = sources.every(source => ['ok', 'no_match'].includes(source.status)) && traceIds.length <= 2 &&
-      events.length === (logResult.data?.logs?.length ?? 0);
+    const derivedCandidates = traceIds.slice(traceId ? 1 : 0);
+    // "Omitted" means we meant to follow a candidate and could not. Declining
+    // the follow-up is not an omission, so it is reported as available instead.
+    const traceCandidatesOmitted = followTraces ? Math.max(0, derivedCandidates.length - followLimit) : 0;
+    const logRows = logResult.data?.logs || [];
+    const complete = sources.every(source => ['ok', 'no_match'].includes(source.status)) && traceCandidatesOmitted === 0 &&
+      events.length === logRows.length;
+    // complete=false alone cannot tell "a source failed" from "the log list is
+    // capped at 15 of 40 rows". Name the cause so the caller does not have to
+    // guess whether the evidence itself is untrustworthy.
+    const reasons = [];
+    if (sources.some(source => source.status === 'error')) reasons.push('source_error');
+    if (sources.some(source => source.status === 'partial')) reasons.push('source_partial');
+    if (logResult.data?.coverage?.complete === false) reasons.push('logs_paginated');
+    if (traceCandidatesOmitted) reasons.push('trace_candidates_omitted');
+    if (events.length !== logRows.length) reasons.push('timeline_incomplete');
     return {target: scope, plan: {strategy: 'clue_routed', steps: planSteps}, sources, timeline: events,
-      coverage: {complete, traceCandidatesOmitted: Math.max(0, traceIds.length - 2)},
+      findings: deriveFindings(sources), logLevels: logLevelCounts(logRows),
+      coverage: {complete, reasons, traceCandidates: derivedCandidates.length, traceCandidatesOmitted,
+        traceFollowUp: followTraces ? 'followed' : 'skipped'},
       nextActions: logResult.data?.nextActions || []};
   }
   const reports = await Promise.all(scopes.map(collect));

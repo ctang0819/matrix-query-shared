@@ -19,9 +19,11 @@ description: 统一查询余杭一院、HBOS 测试、富阳骨伤、同德、�
 | Topic 与消息 Key | `matrix_mq_messages`，按工具 schema 选择搜索方式 |
 | 已确认库表和业务 ID | `matrix_query`，限制字段、条件和行数 |
 | 表位置或字段未知 | `matrix_inspect_table`，复用唯一确认的实例和库 |
-| 多种线索需关联 | `matrix_investigate`，逐来源检查状态、覆盖范围和时间线 |
+| 多种线索需关联 | `matrix_investigate`，先看 `findings`、`logLevels` 和 `coverage.reasons`，再逐来源核对状态与时间线 |
 
 独立查询可并发，依赖上一步返回标识的查询顺序执行。避免重复查询目标、能力和元数据。继续排查使用同一固定时间窗，必要时调整一个筛选条件。`matrix_investigate` 参数是 `keyword`，`matrix_logs` 参数是 `message`。
+
+`matrix_investigate` 默认只查日志、MQ 与 Pod。日志里的 traceId 不会自动跟随：需要链路摘要时传 `followTraces: true`（最多 1 条），或按 `nextActions` 里的 `matrix_trace` 指定某条调用——只有确知要看哪条链路时才值得付这次往返。`findings` 按归一化签名聚合 ERROR/FATAL，并列出重启、积压与失败轨迹；它是 `sources` 里已有证据的复述，`sources` 失败时不会凭空产生结论，空数组表示本次范围内没有异常行。`coverage.reasons` 说明 `complete` 为 false 的原因：`logs_paginated` 只是日志列表按 limit 截断（结合 `hasMore`/`nextOffset` 继续翻），`source_error` 才是证据来源本身失败。
 
 ## 链路详情
 

@@ -360,6 +360,29 @@ flowchart TB
 Each source reports its own status, start time, duration, data, and coverage.
 Do not merge a failed source with an empty successful source into one conclusion.
 
+Derived traces (the trace IDs harvested from returned log rows) are **opt-in**:
+`followTraces: true` follows at most one of them and sets
+`coverage.traceFollowUp: 'followed'`. The default is `skipped`, because those
+queries cannot start until the log response arrives, so following them appends
+their whole latency to every call: measured 212 ms median without a followed
+trace versus 505 ms with one, and up to 1.4 s when the trace store is slow. A
+`traceId` supplied by the caller is a precise key and is still queried in
+parallel with logs. Every candidate remains in `nextActions` as an exact
+`matrix_trace` call, so nothing is hidden — only deferred. `coverage.traceCandidates`
+counts them, and `traceCandidatesOmitted` stays `0` unless a follow-up was
+requested and dropped by the one-trace cap: declining an enrichment is not an
+omission.
+
+The unified path also derives `findings` (`log_errors` grouped by normalised
+signature, `pod_restarts`, `mq_backlog`, `mq_track_error`) and `logLevels`
+counts, using the same vocabulary the Yuhang adapter already returned. A
+finding restates evidence present in `sources`; an empty list means the
+collected sources contained no error-level row, restart, backlog or failed
+track. `coverage.reasons` names why `complete` is false — `source_error`,
+`source_partial`, `logs_paginated`, `trace_candidates_omitted`,
+`timeline_incomplete` — so a capped log list (`logs_paginated`) is not mistaken
+for a broken evidence source.
+
 ## 9. Standard Result Protocol
 
 Successful unified query routes return `target`, `status`, `data`, and an
@@ -401,9 +424,13 @@ removed from the cache key. Hits expose `cacheHit`, `cacheAgeMs`, and
 `cacheTtlMs`; coalesced hits also set `coalesced: true`. SQL, logs, MQ
 messages, and Pod diagnostics are never cached. When `MATRIX_PREWARM` is
 enabled (the Qoder bridge enables it by default), a capabilities call starts
-one background `envs` query per profile to validate the session and seed the
-cache without delaying the response; a failed prewarm is retried on the next
-capabilities call.
+background probes per profile — `envs`, `log_stores`, `monitor_clusters` — to
+validate the session and open the log-platform and Grafana connections without
+delaying the response. Each operation touches a different backend host, so the
+first real logs or monitor call does not pay that host's own setup: measured
+median 1469 ms cold versus 345 ms once the probes had run. A failed `envs` probe
+is retried on the next capabilities call; the other probes are best effort and
+are skipped when the profile has no route for them (`zy` reads logs over SSH).
 
 ZY log queries bypass the Matrix HTTP log API. They resolve the selected A/B
 cluster's matching application hosts from the local Publish inventory, then
@@ -474,7 +501,7 @@ environment is out of scope.
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `MATRIX_PROFILE_ID`, `MATRIX_TOOL_PREFIX`, `MATRIX_CACHE_DIR` | Set by launcher | Profile identity, tool prefix, and cache directory for the child server. |
-| `MATRIX_PREWARM` | `false` in the shared launcher; `true` in the Qoder bridge, the Codex marketplace bridge and the DSH launcher | Start one background `envs` query per profile on capabilities. Measured effect: the first data call after a capabilities call drops from ~1.1 s to ~0.3–0.5 s because the login/validation round trip is already done. An explicit host value always wins. |
+| `MATRIX_PREWARM` | `false` in the shared launcher; `true` in the Qoder bridge, the Codex marketplace bridge and the DSH launcher | Start background `envs`, `log_stores` and `monitor_clusters` probes per profile on capabilities. Measured effect: the first investigation after a capabilities call drops from a 1469 ms median to 345 ms, because the session and the log-platform and Grafana host connections are already warm. An explicit host value always wins. |
 | `MATRIX_BACKEND_IDLE_MINUTES` | `120` | Close idle child providers; `0` disables eviction. |
 | `MATRIX_BACKEND_SWEEP_MS` | `60000` | Idle sweeper interval; minimum 100 ms. |
 | `MATRIX_CACHE_INSTANCES_ENABLED`, `MATRIX_CACHE_DATABASES_ENABLED`, `MATRIX_CACHE_TABLES_ENABLED` | `true` | Enable per-type metadata caching. |
@@ -520,6 +547,7 @@ scope validation, adapter route, and runtime implementation must agree.
 
 - Unified routing: `scripts/matrix-unified-server.mjs`
 - Unified result projections: `scripts/matrix-unified-result.mjs`
+- Investigation findings: `scripts/matrix-findings.mjs`
 - Target rules: `scripts/matrix-unified-targets.mjs`
 - Operation classes and capability grouping: `scripts/matrix-operations.mjs`
 - Adapter startup and idle eviction: `scripts/matrix-unified-adapters.mjs`
