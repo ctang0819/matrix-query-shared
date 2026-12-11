@@ -1,0 +1,4650 @@
+{
+ "tools": [
+  {
+   "name": "matrix_arthas_cancel",
+   "description": "取消当前 MCP 服务创建的任务并关闭该任务的 Arthas 会话；也可关闭已结束的任务。",
+   "annotations": {
+    "destructiveHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "taskId": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "description": "由 yh_matrix_arthas_start 返回的本地任务 ID"
+       },
+       {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "description": "由 hbos_matrix_arthas_start 返回的本地任务 ID"
+       },
+       {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "description": "由 fygs_matrix_arthas_start 返回的本地任务 ID"
+       },
+       {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "description": "由 td_matrix_arthas_start 返回的本地任务 ID"
+       },
+       {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "description": "由 wz_matrix_arthas_start 返回的本地任务 ID"
+       },
+       {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "description": "由 hnxk_matrix_arthas_start 返回的本地任务 ID"
+       }
+      ]
+     }
+    },
+    "required": [
+     "target",
+     "taskId"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_arthas_exec",
+   "description": "通过目标 余杭 Pod 已启动的 Arthas 查询版本、内存或采样繁忙线程。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "podName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "description": "目标应用的完整 Pod 名称"
+     },
+     "command": {
+      "type": "string",
+      "enum": [
+       "version",
+       "memory",
+       "thread"
+      ]
+     },
+     "top": {
+      "description": "thread 的繁忙线程数量，默认 3",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+     },
+     "sampleMs": {
+      "description": "thread 的采样间隔，默认 200 毫秒",
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 1000
+     }
+    },
+    "required": [
+     "target",
+     "appCode",
+     "podName",
+     "command"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_arthas_help",
+   "description": "发现指定 余杭 Pod 当前 Arthas 实例的命令清单。清单可能包含本插件尚未开放的命令。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "podName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "description": "目标应用的完整 Pod 名称"
+     }
+    },
+    "required": [
+     "target",
+     "appCode",
+     "podName"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_arthas_poll",
+   "description": "读取当前 MCP 服务创建的 Arthas 任务的增量结果。",
+   "annotations": {
+    "destructiveHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "taskId": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "description": "由 yh_matrix_arthas_start 返回的本地任务 ID"
+       },
+       {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "description": "由 hbos_matrix_arthas_start 返回的本地任务 ID"
+       },
+       {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "description": "由 fygs_matrix_arthas_start 返回的本地任务 ID"
+       },
+       {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "description": "由 td_matrix_arthas_start 返回的本地任务 ID"
+       },
+       {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "description": "由 wz_matrix_arthas_start 返回的本地任务 ID"
+       },
+       {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+        "description": "由 hnxk_matrix_arthas_start 返回的本地任务 ID"
+       }
+      ]
+     }
+    },
+    "required": [
+     "target",
+     "taskId"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_arthas_start",
+   "description": "启动有限次数的 Arthas dashboard 采样。使用 poll 读取增量结果，结束后用 cancel 关闭本次会话。",
+   "annotations": {
+    "destructiveHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "podName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "description": "目标应用的完整 Pod 名称"
+     },
+     "command": {
+      "type": "string",
+      "const": "dashboard"
+     },
+     "intervalMs": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 2500
+     },
+     "samples": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8
+     }
+    },
+    "required": [
+     "target",
+     "appCode",
+     "podName",
+     "command"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_capabilities",
+   "description": "查询指定连接或环境的工具路由和能力状态。账号权限以实际查询为准。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_databases",
+   "description": "List databases for a Matrix instance.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "instanceName": {
+      "type": "string"
+     },
+     "refresh": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_deployments",
+   "description": "按应用查询发布记录。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "pageIndex": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000
+     },
+     "pageSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+     }
+    },
+    "required": [
+     "target",
+     "appCode"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_describe_table",
+   "description": "Describe a Matrix table with field metadata and an optional small sample of rows.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "instanceName": {
+      "type": "string"
+     },
+     "dbCode": {
+      "type": "string"
+     },
+     "tableCode": {
+      "type": "string"
+     },
+     "sampleRows": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20
+     },
+     "refresh": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "target",
+     "dbCode",
+     "tableCode"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_diagnosis_archive",
+   "description": "仅在用户明确要求归档时调用。按本次排查返回的 archiveCallId 保存本机 JSON。可补充采集阶段及影响后续判断的关键证据。",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "confirmation": {
+      "const": "user_confirmed"
+     },
+     "callIds": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+       "type": "string"
+      }
+     },
+     "summary": {
+      "type": "string",
+      "maxLength": 4000
+     },
+     "context": {
+      "type": "object",
+      "properties": {
+       "collection": {
+        "type": "string",
+        "enum": [
+         "initial",
+         "recheck",
+         "mixed"
+        ],
+        "description": "记录来自首次排查、事后复查，或两者都有。"
+       },
+       "keyEvidence": {
+        "minItems": 1,
+        "maxItems": 20,
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "callId": {
+           "type": "string",
+           "minLength": 1,
+           "description": "必须属于本次归档的 callIds。"
+          },
+          "finding": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 600,
+           "pattern": "\\S",
+           "description": "该调用实际观察到的事实。"
+          },
+          "impact": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 600,
+           "pattern": "\\S",
+           "description": "该事实如何改变判断或下一步。"
+          }
+         },
+         "required": [
+          "callId",
+          "finding",
+          "impact"
+         ],
+         "additionalProperties": false
+        }
+       }
+      },
+      "required": [
+       "collection"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "confirmation",
+     "callIds"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_diagnosis_replay",
+   "description": "【用户确认后调用】导出本次 Matrix 故障排查回放包：业务流程、数据流、已执行调用、证据状态和可复制的下一步调用。不会重新查询生产数据。AI 不应在普通分析结束时自动调用。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "confirmation": {
+      "type": "string",
+      "const": "user_confirmed",
+      "description": "仅当用户明确要求导出完整排查回放时传入 user_confirmed"
+     },
+     "issueSummary": {
+      "type": "string"
+     },
+     "businessFlow": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "dataFlow": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "hypotheses": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "conclusions": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "text": {
+         "type": "string"
+        },
+        "confidence": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1
+        },
+        "evidenceIds": {
+         "default": [],
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "text"
+       ]
+      }
+     },
+     "nextActions": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "tool": {
+         "type": "string"
+        },
+        "arguments": {
+         "type": "object",
+         "propertyNames": {
+          "type": "string"
+         },
+         "additionalProperties": {}
+        },
+        "reason": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "tool",
+        "arguments"
+       ]
+      }
+     }
+    },
+    "required": [
+     "target",
+     "confirmation"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_envs",
+   "description": "List Matrix data-query environments available to the current account.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "refresh": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_fields",
+   "description": "List columns and metadata for a Matrix table.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "instanceName": {
+      "type": "string"
+     },
+     "dbCode": {
+      "type": "string"
+     },
+     "tableCode": {
+      "type": "string"
+     },
+     "refresh": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "target",
+     "dbCode",
+     "tableCode"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_find_databases",
+   "description": "Search databases across Matrix instances by exact, suffix, prefix, or contains match.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "keyword": {
+      "type": "string"
+     },
+     "clusterProperty": {
+      "type": "string"
+     },
+     "instanceId": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "instanceName": {
+      "type": "string"
+     },
+     "instanceNames": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "maxInstances": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "refresh": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "target",
+     "keyword"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_find_tables",
+   "description": "按明确环境和实例范围搜索表；缓存命中仅代表候选，完整性见 coverage。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "instanceName": {
+      "type": "string",
+      "minLength": 1
+     },
+     "keyword": {
+      "type": "string",
+      "minLength": 1
+     },
+     "dbCode": {
+      "type": "string",
+      "minLength": 1
+     },
+     "instanceNames": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1
+      }
+     },
+     "clusterProperty": {
+      "type": "string",
+      "const": "mysql"
+     },
+     "exact": {
+      "type": "boolean"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "maxInstances": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+     },
+     "refresh": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "target",
+     "keyword"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_health",
+   "description": "检查适配器、认证/环境、日志、MQ，以及可选 Pod 终端和 Arthas 状态。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "podName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_inspect_table",
+   "description": "表名位置未知时一次定位并读取字段和可选样例；已知实例/库/精确表时传 exact=true 走短路径。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "instanceName": {
+      "type": "string",
+      "minLength": 1
+     },
+     "keyword": {
+      "type": "string",
+      "minLength": 1
+     },
+     "dbCode": {
+      "type": "string",
+      "minLength": 1
+     },
+     "instanceNames": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1
+      }
+     },
+     "clusterProperty": {
+      "type": "string",
+      "const": "mysql"
+     },
+     "exact": {
+      "type": "boolean"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "maxInstances": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+     },
+     "refresh": {
+      "type": "boolean"
+     },
+     "probe": {
+      "type": "boolean"
+     },
+     "maxProbes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+     },
+     "sampleRows": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20
+     }
+    },
+    "required": [
+     "target",
+     "keyword"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_instances",
+   "description": "List Matrix instances for an environment and cluster type.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterProperty": {
+      "type": "string"
+     },
+     "refresh": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_investigate",
+   "description": "根据应用、日志关键词、traceId、MQ 或故障时间汇总只读排查证据。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "logGoal": {
+      "type": "string",
+      "enum": [
+       "request",
+       "error"
+      ],
+      "description": "按排查目的选日志库。request 查请求入口或 traceId，error 查异常栈。显式 indexMode 优先。"
+     },
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "podName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "traceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "keyword": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "topicName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "msgId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "indexMode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "startTime": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ]
+     },
+     "endTime": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ]
+     },
+     "lastMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60
+     },
+     "includeDeployments": {
+      "type": "boolean"
+     },
+     "compareClusters": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_locate_table",
+   "description": "定位表并探测访问权限。截断、未探测或多个目标时不返回 selected。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "instanceName": {
+      "type": "string",
+      "minLength": 1
+     },
+     "keyword": {
+      "type": "string",
+      "minLength": 1
+     },
+     "dbCode": {
+      "type": "string",
+      "minLength": 1
+     },
+     "instanceNames": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1
+      }
+     },
+     "clusterProperty": {
+      "type": "string",
+      "const": "mysql"
+     },
+     "exact": {
+      "type": "boolean"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "maxInstances": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+     },
+     "refresh": {
+      "type": "boolean"
+     },
+     "probe": {
+      "type": "boolean"
+     },
+     "maxProbes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+     }
+    },
+    "required": [
+     "target",
+     "keyword"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_log_stores",
+   "description": "列出余杭日志管理可查询的日志库；A=yhyy，B=yhyy-clusterb。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_logs",
+   "description": "按时间和线索检索应用或错误日志。浙一需 appCode，默认经 Publish 并发读取集群匹配实例的近期文件尾部，结果覆盖不完整。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "indexMode": {
+      "anyOf": [
+       {
+        "description": "日志库；可先用 yh_matrix_log_stores 发现，例如 app_log/error_log/mq_log",
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       }
+      ]
+     },
+     "appCode": {
+      "type": "string"
+     },
+     "podName": {
+      "type": "string"
+     },
+     "traceId": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "startTime": {
+      "anyOf": [
+       {
+        "description": "与 endTime 一起提供；Unix 秒/毫秒或 ISO 时间，本地 YYYY-MM-DD HH:mm:ss 按北京时间",
+        "type": [
+         "string",
+         "number"
+        ]
+       },
+       {
+        "type": [
+         "string",
+         "number"
+        ]
+       }
+      ]
+     },
+     "endTime": {
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "lastMinutes": {
+      "anyOf": [
+       {
+        "description": "未提供起止时间时查询最近多少分钟",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 43200
+       },
+       {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 43200
+       }
+      ]
+     },
+     "detail": {
+      "description": "默认返回日志摘要。需要完整异常堆栈或原始字段时使用 full。",
+      "type": "string",
+      "enum": [
+       "summary",
+       "full"
+      ]
+     },
+     "limit": {
+      "description": "默认摘要 10 条，完整模式 50 条。",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+     },
+     "logGoal": {
+      "type": "string",
+      "enum": [
+       "request",
+       "error"
+      ],
+      "description": "按排查目的选日志库。request 查请求入口或 traceId，error 查异常栈。显式 indexMode 优先。"
+     },
+     "instanceName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "浙一专用；其他连接会拒绝该参数。省略时并发查询所选集群全部匹配实例，指定时只查该实例。"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_alerts",
+   "description": "读取余杭监控大盘中的集群告警信息。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterId": {
+      "description": "监控集群 ID，来自 monitor_clusters；与 SQL/MQ 实例 ID 独立",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_clusters",
+   "description": "列出余杭一院监控集群，监控集群范围包括多个 Namespace。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_dashboard",
+   "description": "读取基础监控大盘的面板 ID、指标表达式、单位、变量和图表转换定义。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterId": {
+      "description": "监控集群 ID，来自 monitor_clusters；与 SQL/MQ 实例 ID 独立",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "graphUuid": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "required": [
+     "target",
+     "graphUuid"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_dashboards",
+   "description": "分页发现基础监控大盘，返回 graphUuid、分类、数据源和链接。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterId": {
+      "description": "监控集群 ID，来自 monitor_clusters；与 SQL/MQ 实例 ID 独立",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "pageIndex": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+     },
+     "pageSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "keyword": {
+      "type": "string"
+     },
+     "category": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_datasources",
+   "description": "列出余杭基础监控数据源的 ID、名称和类型。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterId": {
+      "description": "监控集群 ID，来自 monitor_clusters；与 SQL/MQ 实例 ID 独立",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_label_values",
+   "description": "查询 Prometheus 标签值，用于发现大盘的主机、实例、job 等变量选项。selector 使用具体指标选择器。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterId": {
+      "description": "监控集群 ID，来自 monitor_clusters；与 SQL/MQ 实例 ID 独立",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "startTime": {
+      "description": "与 endTime 一起提供；Unix秒/毫秒、ISO 或北京时间 YYYY-MM-DD HH:mm:ss",
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "endTime": {
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "lastMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 43200
+     },
+     "datasourceId": {
+      "type": "string"
+     },
+     "datasourceName": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+     },
+     "selector": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+     }
+    },
+    "required": [
+     "target",
+     "label"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_metrics",
+   "description": "通过余杭 Grafana 查询 Prometheus 当前值或历史趋势。query 使用 PromQL，变量须替换为实际值。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterId": {
+      "description": "监控集群 ID，来自 monitor_clusters；与 SQL/MQ 实例 ID 独立",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "startTime": {
+      "description": "与 endTime 一起提供；Unix秒/毫秒、ISO 或北京时间 YYYY-MM-DD HH:mm:ss",
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "endTime": {
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "lastMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 43200
+     },
+     "datasourceId": {
+      "type": "string"
+     },
+     "datasourceName": {
+      "type": "string"
+     },
+     "query": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16000
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "instant",
+       "range"
+      ]
+     },
+     "stepSeconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     }
+    },
+    "required": [
+     "target",
+     "query"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_namespaces",
+   "description": "列出余杭监控大盘的 Pod Namespace。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterId": {
+      "description": "监控集群 ID，来自 monitor_clusters；与 SQL/MQ 实例 ID 独立",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_node_history",
+   "description": "查询余杭监控大盘节点详情的 CPU、内存、磁盘、负载、IO、文件、Socket 或网络历史指标。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterId": {
+      "description": "监控集群 ID，来自 monitor_clusters；与 SQL/MQ 实例 ID 独立",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "startTime": {
+      "description": "与 endTime 一起提供；Unix秒/毫秒、ISO 或北京时间 YYYY-MM-DD HH:mm:ss",
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "endTime": {
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "lastMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 43200
+     },
+     "nodeIP": {
+      "type": "string",
+      "minLength": 1
+     },
+     "metric": {
+      "type": "string",
+      "enum": [
+       "Cpu",
+       "Mem",
+       "Disk",
+       "Load",
+       "IO",
+       "File",
+       "Socket",
+       "NetWork"
+      ]
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+     }
+    },
+    "required": [
+     "target",
+     "nodeIP",
+     "metric"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_nodes",
+   "description": "分页查询余杭节点 CPU、内存、磁盘和 5m 负载。keyword 筛选主机名或 IP。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterId": {
+      "description": "监控集群 ID，来自 monitor_clusters；与 SQL/MQ 实例 ID 独立",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "pageIndex": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+     },
+     "pageSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "keyword": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_overview",
+   "description": "查询余杭监控大盘的 CPU、内存、磁盘总量及使用率，节点、Pod、Deployment 和告警数量。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterId": {
+      "description": "监控集群 ID，来自 monitor_clusters；与 SQL/MQ 实例 ID 独立",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_panel_query",
+   "description": "按已保存的面板目标查询 Prometheus、Elasticsearch 或 MySQL 监控数据。先用 dashboard 查看变量与 panelId。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterId": {
+      "description": "监控集群 ID，来自 monitor_clusters；与 SQL/MQ 实例 ID 独立",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "startTime": {
+      "description": "与 endTime 一起提供；Unix秒/毫秒、ISO 或北京时间 YYYY-MM-DD HH:mm:ss",
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "endTime": {
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "lastMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 43200
+     },
+     "graphUuid": {
+      "type": "string",
+      "minLength": 1
+     },
+     "panelId": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "refId": {
+      "type": "string"
+     },
+     "variables": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       ]
+      }
+     },
+     "maxDataPoints": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+     }
+    },
+    "required": [
+     "target",
+     "graphUuid",
+     "panelId"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_pods",
+   "description": "分页查询余杭 Pod 的 CPU、WSS/RSS、重启次数和所在节点，支持 namespace/keyword 筛选。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterId": {
+      "description": "监控集群 ID，来自 monitor_clusters；与 SQL/MQ 实例 ID 独立",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "pageIndex": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+     },
+     "pageSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "keyword": {
+      "type": "string"
+     },
+     "namespace": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_mq_broker_config",
+   "description": "查看指定 Broker 配置，brokerAddr 来自 MQ cluster 返回的 brokerAddrTable。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       },
+       {
+        "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       },
+       {
+        "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       }
+      ]
+     },
+     "instanceName": {
+      "description": "MQ 实例完整名称",
+      "type": "string",
+      "minLength": 1
+     },
+     "brokerAddr": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "required": [
+     "target",
+     "brokerAddr"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_mq_cluster",
+   "description": "查询 MQ Cluster、Broker 状态、TPS 和生产消费计数。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       },
+       {
+        "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       },
+       {
+        "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       }
+      ]
+     },
+     "instanceName": {
+      "description": "MQ 实例完整名称",
+      "type": "string",
+      "minLength": 1
+     },
+     "detail": {
+      "enum": [
+       "summary",
+       "full"
+      ],
+      "default": "summary",
+      "description": "summary: broker 名称、地址和关键指标；full: 完整 brokerServer 配置。"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_mq_groups",
+   "description": "分页查询消费 Group 列表，可按 Group ID 筛选。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       },
+       {
+        "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       },
+       {
+        "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       }
+      ]
+     },
+     "instanceName": {
+      "description": "MQ 实例完整名称",
+      "type": "string",
+      "minLength": 1
+     },
+     "pageIndex": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+     },
+     "pageSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "groupId": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_mq_instances",
+   "description": "列出 MQ 中心实例及环境 Code；用于解析实例 ID。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_mq_message",
+   "description": "按 Topic 和消息 ID 查询消息详情及可用的消费轨迹。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       },
+       {
+        "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       },
+       {
+        "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       }
+      ],
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "instanceName": {
+      "description": "MQ 实例完整名称 仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。",
+      "type": "string",
+      "minLength": 1
+     },
+     "topicName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "msgId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "includeBody": {
+      "type": "boolean",
+      "description": "仅 hnxk 可用；其他连接会拒绝该参数。"
+     }
+    },
+    "required": [
+     "target",
+     "topicName",
+     "msgId"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_mq_messages",
+   "description": "按 Topic、时间范围、消息 ID 或 Key 查询 MQ 消息。以环境能力为准。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       },
+       {
+        "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       },
+       {
+        "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       }
+      ],
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "instanceName": {
+      "description": "MQ 实例完整名称 仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。",
+      "type": "string",
+      "minLength": 1
+     },
+     "pageIndex": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "pageSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "topicName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "searchWay": {
+      "enum": [
+       "topicName",
+       "msgId",
+       "msgKey"
+      ],
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "msgId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "msgKey": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "startTime": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "endTime": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     }
+    },
+    "required": [
+     "target",
+     "topicName"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_mq_subscriptions",
+   "description": "查询 Topic 的订阅组、积压量和上次消费时间，或 Group 的订阅 Topic。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       },
+       {
+        "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       },
+       {
+        "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       }
+      ]
+     },
+     "instanceName": {
+      "description": "MQ 实例完整名称",
+      "type": "string",
+      "minLength": 1
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "topic",
+       "group"
+      ]
+     },
+     "topicName": {
+      "type": "string",
+      "minLength": 1
+     },
+     "groupId": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "required": [
+     "target",
+     "kind"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_mq_topic_types",
+   "description": "列出 MQ Topic 类型。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_mq_topics",
+   "description": "分页查询 Topic。已知完整名称时传 topicName 和 exact=true，结果仅保留同名项；无匹配时核对 topicMatch.status。只查已知 Topic 的订阅或消息时，直接调用对应工具。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       },
+       {
+        "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       },
+       {
+        "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+        "anyOf": [
+         {
+          "type": "string",
+          "minLength": 1
+         },
+         {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+         }
+        ]
+       }
+      ],
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "instanceName": {
+      "description": "MQ 实例完整名称 仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。",
+      "type": "string",
+      "minLength": 1
+     },
+     "pageIndex": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "pageSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "topicName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "exact": {
+      "type": "boolean",
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     },
+     "messageType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_pod_arthas_check",
+   "description": "验证 余杭 Pod 的 Arthas API 和命令执行能力。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "podName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "description": "目标应用的完整 Pod 名称"
+     }
+    },
+    "required": [
+     "target",
+     "appCode",
+     "podName"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_pod_candidates",
+   "description": "按应用从最近日志中发现可用于后续 Pod 登录校验的完整 Pod 名称。结果只读且可能不覆盖没有产生日志的 Pod。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "indexMode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "lastMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_pod_connect",
+   "description": "验证 余杭 Pod 的 Matrix 终端连通性，不检查 Arthas。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "podName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "description": "目标应用的完整 Pod 名称"
+     }
+    },
+    "required": [
+     "target",
+     "appCode",
+     "podName"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_pod_login",
+   "description": "兼容入口：登录并验证 余杭 Pod 的 Arthas 诊断能力。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "podName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "description": "目标应用的完整 Pod 名称"
+     }
+    },
+    "required": [
+     "target",
+     "appCode",
+     "podName"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_query",
+   "description": "执行有返回行数限制的只读 SQL。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "instanceName": {
+      "type": "string",
+      "minLength": 1
+     },
+     "dbCode": {
+      "type": "string",
+      "minLength": 1
+     },
+     "tableCode": {
+      "type": "string",
+      "minLength": 1
+     },
+     "sql": {
+      "type": "string",
+      "minLength": 1
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+     }
+    },
+    "required": [
+     "target",
+     "sql"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_tables",
+   "description": "List tables in a Matrix database.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceId": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "instanceName": {
+      "type": "string"
+     },
+     "dbCode": {
+      "type": "string"
+     },
+     "refresh": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "target",
+     "dbCode"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_targets",
+   "description": "列出本机配置的 Matrix 医院、默认环境和 A/B 集群。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_trace",
+   "description": "按完整 traceId 查询链路，支持 summary、focused、full 三种详情模式。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "traceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "detail": {
+      "enum": [
+       "summary",
+       "focused",
+       "full"
+      ],
+      "description": "summary: bounded error/slow span and service statistics; focused: selected span details; full: original call tree (default)."
+     },
+     "focus": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Exact span id, serviceCode or endpointName for focused mode."
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "description": "Maximum entries per diagnostic list, default 10."
+     }
+    },
+    "required": [
+     "target",
+     "traceId"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_trace_envs",
+   "description": "列出余杭一院 A/B 集群的链路追踪环境。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  }
+ ],
+ "targets": {
+  "yh": {
+   "sql": {
+    "defaultEnvCode": "yhyy",
+    "fixed": false,
+    "instanceKind": "mysql",
+    "discoveryTool": "matrix_instances"
+   },
+   "logs": {
+    "defaultEnvCode": "yhyy",
+    "clusters": {
+     "A": "yhyy",
+     "B": "yhyy-clusterb"
+    },
+    "defaultWindowMinutes": 5,
+    "timezone": "Asia/Shanghai",
+    "pagination": "backend-batch-slice"
+   },
+   "trace": {
+    "defaultEnvCode": "yhyy",
+    "clusters": {
+     "A": "yhyy",
+     "B": "yhyy-clusterb"
+    },
+    "requires": [
+     "traceId"
+    ]
+   },
+   "mq": {
+    "defaultEnvCode": "yhyy",
+    "clusters": {
+     "A": "yhyy",
+     "B": "yhyy-clusterb"
+    },
+    "instanceKind": "mq",
+    "discoveryTool": "matrix_mq_instances",
+    "timezone": "Asia/Shanghai",
+    "pagination": "backend"
+   },
+   "monitor": {
+    "instanceKind": "monitor",
+    "discoveryTool": "matrix_monitor_clusters",
+    "namespaceDiscoveryTool": "matrix_monitor_namespaces",
+    "namespaces": {
+     "A": "yhyy",
+     "B": "yhyy-clusterb"
+    }
+   },
+   "arthas": {
+    "clusters": {
+     "A": "yhyy",
+     "B": "yhyy-clusterb"
+    },
+    "requires": [
+     "cluster",
+     "appCode",
+     "podName"
+    ],
+    "podDiscoveryTool": "matrix_monitor_pods"
+   },
+   "pod": {
+    "clusters": {
+     "A": "yhyy",
+     "B": "yhyy-clusterb"
+    },
+    "requires": [
+     "cluster",
+     "appCode",
+     "podName"
+    ],
+    "logsTool": "matrix_logs",
+    "connectionTool": "matrix_pod_connect",
+    "arthasCheckTool": "matrix_pod_arthas_check"
+   }
+  },
+  "hbos": {
+   "sql": {
+    "defaultEnvCode": "hbos-test",
+    "fixed": true,
+    "instanceKind": "mysql",
+    "discoveryTool": "matrix_instances"
+   },
+   "logs": {
+    "defaultEnvCode": "hbos-test",
+    "clusters": null,
+    "defaultWindowMinutes": 5,
+    "timezone": "Asia/Shanghai",
+    "pagination": "backend-batch-slice"
+   },
+   "trace": {
+    "defaultEnvCode": "hbos-test",
+    "clusters": null,
+    "requires": [
+     "traceId"
+    ]
+   },
+   "mq": {
+    "defaultEnvCode": "hbos-test",
+    "clusters": null,
+    "instanceKind": "mq",
+    "discoveryTool": "matrix_mq_instances",
+    "timezone": "Asia/Shanghai",
+    "pagination": "backend"
+   },
+   "monitor": {
+    "instanceKind": "monitor",
+    "discoveryTool": "matrix_monitor_clusters",
+    "namespaceDiscoveryTool": "matrix_monitor_namespaces"
+   },
+   "arthas": {
+    "requires": [
+     "appCode",
+     "podName"
+    ],
+    "podDiscoveryTool": "matrix_monitor_pods"
+   },
+   "pod": {
+    "requires": [
+     "appCode",
+     "podName"
+    ],
+    "logsTool": "matrix_logs",
+    "connectionTool": "matrix_pod_connect",
+    "arthasCheckTool": "matrix_pod_arthas_check"
+   }
+  },
+  "fygs": {
+   "sql": {
+    "defaultEnvCode": "fygs-prd",
+    "fixed": true,
+    "instanceKind": "mysql",
+    "discoveryTool": "matrix_instances"
+   },
+   "logs": {
+    "defaultEnvCode": "fygs-prd",
+    "clusters": {
+     "A": "fygs-prd",
+     "B": "fygs-prd-clusterb"
+    },
+    "defaultWindowMinutes": 5,
+    "timezone": "Asia/Shanghai",
+    "pagination": "backend-batch-slice"
+   },
+   "trace": {
+    "defaultEnvCode": "fygs-prd",
+    "clusters": {
+     "A": "fygs-prd",
+     "B": "fygs-prd-clusterb"
+    },
+    "requires": [
+     "traceId"
+    ]
+   },
+   "mq": {
+    "defaultEnvCode": "fygs-prd",
+    "clusters": {
+     "A": "fygs-prd"
+    },
+    "instanceKind": "mq",
+    "discoveryTool": "matrix_mq_instances",
+    "timezone": "Asia/Shanghai",
+    "pagination": "backend"
+   },
+   "monitor": {
+    "instanceKind": "monitor",
+    "discoveryTool": "matrix_monitor_clusters",
+    "namespaceDiscoveryTool": "matrix_monitor_namespaces"
+   },
+   "arthas": {
+    "clusters": {
+     "A": "fygs-prd",
+     "B": "fygs-prd-clusterb"
+    },
+    "requires": [
+     "cluster",
+     "appCode",
+     "podName"
+    ],
+    "podDiscoveryTool": "matrix_monitor_pods"
+   },
+   "pod": {
+    "clusters": {
+     "A": "fygs-prd",
+     "B": "fygs-prd-clusterb"
+    },
+    "requires": [
+     "cluster",
+     "appCode",
+     "podName"
+    ],
+    "logsTool": "matrix_logs",
+    "connectionTool": "matrix_pod_connect",
+    "arthasCheckTool": "matrix_pod_arthas_check"
+   }
+  },
+  "td": {
+   "sql": {
+    "defaultEnvCode": "apps",
+    "fixed": true,
+    "instanceKind": "mysql",
+    "discoveryTool": "matrix_instances"
+   },
+   "logs": {
+    "defaultEnvCode": "apps",
+    "clusters": {
+     "A": "apps",
+     "B": "apps-clusterb"
+    },
+    "defaultWindowMinutes": 5,
+    "timezone": "Asia/Shanghai",
+    "pagination": "backend-batch-slice"
+   },
+   "trace": {
+    "defaultEnvCode": "apps",
+    "clusters": {
+     "A": "apps",
+     "B": "apps-clusterb"
+    },
+    "requires": [
+     "traceId"
+    ]
+   },
+   "mq": {
+    "defaultEnvCode": "middleware",
+    "clusters": {
+     "A": "middleware",
+     "B": "middleware-clusterb"
+    },
+    "additionalEnvCodes": [
+     "cfdata"
+    ],
+    "instanceKind": "mq",
+    "discoveryTool": "matrix_mq_instances",
+    "timezone": "Asia/Shanghai",
+    "pagination": "backend"
+   },
+   "monitor": {
+    "instanceKind": "monitor",
+    "discoveryTool": "matrix_monitor_clusters",
+    "namespaceDiscoveryTool": "matrix_monitor_namespaces"
+   },
+   "arthas": {
+    "clusters": {
+     "A": "apps",
+     "B": "apps-clusterb"
+    },
+    "requires": [
+     "cluster",
+     "appCode",
+     "podName"
+    ],
+    "podDiscoveryTool": "matrix_monitor_pods"
+   },
+   "pod": {
+    "clusters": {
+     "A": "apps",
+     "B": "apps-clusterb"
+    },
+    "requires": [
+     "cluster",
+     "appCode",
+     "podName"
+    ],
+    "logsTool": "matrix_logs",
+    "connectionTool": "matrix_pod_connect",
+    "arthasCheckTool": "matrix_pod_arthas_check"
+   }
+  },
+  "zy": {
+   "sql": {
+    "defaultEnvCode": "zy-prd",
+    "fixed": false,
+    "instanceKind": "mysql",
+    "discoveryTool": "matrix_instances"
+   }
+  },
+  "wz": {
+   "sql": {
+    "defaultEnvCode": "wzyy-prd",
+    "fixed": false,
+    "instanceKind": "mysql",
+    "discoveryTool": "matrix_instances"
+   },
+   "logs": {
+    "defaultEnvCode": "wzyy-prd",
+    "clusters": {
+     "A": "wzyy-prd",
+     "B": "wzyy-prd-clusterb"
+    },
+    "defaultWindowMinutes": 5,
+    "timezone": "Asia/Shanghai",
+    "pagination": "backend-batch-slice"
+   },
+   "arthas": {
+    "requires": [
+     "appCode",
+     "podName"
+    ]
+   },
+   "pod": {
+    "requires": [
+     "appCode",
+     "podName"
+    ],
+    "logsTool": "matrix_logs",
+    "connectionTool": "matrix_pod_connect",
+    "arthasCheckTool": "matrix_pod_arthas_check"
+   }
+  },
+  "hnxk": {
+   "sql": {
+    "defaultEnvCode": "hnxk",
+    "fixed": false,
+    "instanceKind": "mysql",
+    "discoveryTool": "matrix_instances"
+   },
+   "logs": {
+    "defaultEnvCode": "hnxk",
+    "clusters": {
+     "A": "hnxk",
+     "B": "hnxk-clusterb"
+    },
+    "defaultWindowMinutes": 5,
+    "timezone": "Asia/Shanghai",
+    "pagination": "backend-batch-slice"
+   },
+   "mq": {
+    "clusters": [
+     "A",
+     "B"
+    ],
+    "clusterRequired": true,
+    "timeUnit": "unix-milliseconds",
+    "maxWindowHours": 24,
+    "defaultWindowMinutes": 15
+   },
+   "monitor": {
+    "instanceKind": "monitor",
+    "discoveryTool": "matrix_monitor_clusters",
+    "namespaceDiscoveryTool": "matrix_monitor_namespaces"
+   },
+   "arthas": {
+    "requires": [
+     "appCode",
+     "podName"
+    ],
+    "podDiscoveryTool": "matrix_monitor_pods"
+   },
+   "pod": {
+    "requires": [
+     "appCode",
+     "podName"
+    ],
+    "logsTool": "matrix_logs",
+    "connectionTool": "matrix_pod_connect",
+    "arthasCheckTool": "matrix_pod_arthas_check"
+   }
+  }
+ }
+}

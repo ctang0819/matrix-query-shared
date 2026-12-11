@@ -501,10 +501,11 @@ When adding a capability:
 4. Add the hospital's clusters, fixed scopes, MQ mapping and special routes to `scopes` in `matrix-unified-targets.mjs`; `matrix-capabilities.mjs` derives its cluster hints from the same entry.
 5. Keep `resolveTarget` free of hospital-specific branches: express the rule as a profile field instead.
 6. Regenerate `matrix-unified-catalog.json` and review its schemas.
-7. Update this document, README, and the relevant skill description.
-8. Add offline tests for schema, routing, scope, error status, and coverage.
-9. Run `node scripts/generate-unified-catalog.mjs --check` and `node --test tests/*.test.mjs`.
-10. Perform live verification with a real target when the change touches an external endpoint.
+7. If the change is meant to alter the surface the host sees (tool list, descriptions, unified-only parameters such as `logGoal` or `trace.detail`), refresh the snapshot with `UPDATE_SURFACE=1 npm test` and review the diff in `tests/fixtures/unified-surface.json`. `catalog:check` does not cover unified-layer overrides.
+8. Update this document, README, and the relevant skill description.
+9. Add offline tests for schema, routing, scope, error status, and coverage.
+10. Run `npm run catalog:check` and `npm test`. The pre-push hook runs both; enable it once per clone with `npm run hooks:install`.
+11. Perform live verification with a real target when the change touches an external endpoint.
 
 Do not add a capability only to the catalog or skill text. The registered tool,
 scope validation, adapter route, and runtime implementation must agree.
