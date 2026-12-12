@@ -8,3 +8,4 @@ credentials.env
 config/profiles.json.*
 backups/
 *.bak-*
+dist/

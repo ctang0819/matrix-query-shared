@@ -1,0 +1,32 @@
+{
+  "name": "matrix-query",
+  "displayName": "Matrix Query 统一查询",
+  "version": "0.2.0",
+  "description": "统一查询余杭一院、HBOS 测试、富阳骨伤、同德、浙一、万载和湖南胸科的 Matrix 数据、日志、链路、MQ 与运行状态",
+  "author": {
+    "name": "Local developer"
+  },
+  "keywords": [
+    "matrix",
+    "matrix-query",
+    "database",
+    "readonly-sql",
+    "logs",
+    "mq"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./mcp.json",
+  "interface": {
+    "displayName": "Matrix Query",
+    "shortDescription": "七个 Matrix 环境统一查询",
+    "longDescription": "按医院、环境和集群查询 Matrix 的只读 SQL、日志、链路、MQ、监控和发布记录。可用功能由目标环境决定。",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive"
+    ],
+    "defaultPrompt": [
+      "列出 Matrix 可用连接。",
+      "查余杭 hbos-mc 最近十分钟的 A/B 集群和发布记录。"
+    ]
+  }
+}
