@@ -407,7 +407,6 @@ parameter (they key on `clusterName`/`envCode` strings), so unlike other
 monitor tools this one works without cluster resolution.
 
 ## 7. Pod Access and Arthas
-
 Pod access is an Arthas diagnostic path, not a generic Kubernetes shell:
 
 ```mermaid
@@ -621,6 +620,12 @@ environment is out of scope.
 - Profile files, session cache files, metadata shards, lock files, and diagnosis
   archives are written with mode `0600`; their directories are created with
   mode `0700`. The Qoder bridge additionally applies `umask 077`.
+- Every unified-layer tool call appends one local telemetry line (`work/usage.jsonl`,
+  rotated at 2 MB, `MATRIX_USAGE_LOG` overrides the path) containing only the
+  tool name, profile, error flag, error code and duration. No arguments, no
+  business data, no network transmission; `MATRIX_USAGE_TELEMETRY=0` disables
+  it and test-preloaded servers never record. `scripts/usage-report.mjs`
+  aggregates the file into per-tool call/error/latency statistics.
 
 ## 12. Operational Environment Variables
 

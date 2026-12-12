@@ -12,6 +12,7 @@ import { analyzeTrace } from './matrix-trace-analysis.mjs';
 import { elapsedMs } from './matrix-query-timing.mjs';
 import { annotateUnsearchedAllowlist, summarizeMqCluster } from './matrix-unified-result.mjs';
 import { deriveFindings, logLevelCounts } from './matrix-findings.mjs';
+import { recordUsage } from './matrix-usage.mjs';
 
 const archive = createDiagnosisArchive();
 const backends = createBackends({preload: process.env.MATRIX_UNIFIED_TEST_PRELOAD});
@@ -668,13 +669,12 @@ async function health(target, args, signal, backend) {
 }
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({tools: toolList}));
-async function handleTool(params, signal) {
+async function handleToolInner(params, signal) {
   const startedAt = new Date().toISOString();
   const started = performance.now();
   const {target, ...args} = params.arguments || {};
   const operation = params.name.startsWith('matrix_') ? params.name.slice(7) : '';
-  try {
-    if (operation === 'diagnosis_archive') return toolResult(await archive.save(args));
+  try {    if (operation === 'diagnosis_archive') return toolResult(await archive.save(args));
     if (operation === 'targets') return toolResult({
       targets: Object.entries(profiles).map(([profile, config]) =>
         ({profile, label: config.label, defaultEnvCode: config.env, clusters: config.clusters || null})),
@@ -717,6 +717,17 @@ async function handleTool(params, signal) {
       },
     }, true);
   }
+}
+async function handleTool(params, signal) {
+  const started = performance.now();
+  const result = await handleToolInner(params, signal);
+  void recordUsage({
+    tool: params.name,
+    profile: params.arguments?.target?.profile,
+    isError: result.isError === true,
+    durationMs: performance.now() - started,
+  });
+  return result;
 }
 server.setRequestHandler(CallToolRequestSchema, async ({params}, {signal}) => {
   if (['matrix_diagnosis_archive', 'matrix_diagnosis_replay'].includes(params.name)) return handleTool(params, signal);
