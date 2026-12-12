@@ -406,7 +406,7 @@ export function registerMonitorTools(server, { z, makeClient, toolResult, errorR
     return { ...stamp(target), alerts, returned: alerts.length,
       note: '仅当前未恢复告警的实时快照；空结果不代表该时段没有历史告警，历史请用 alert_records。' };
   });
-  register('alert_records', '分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。', {
+  register('alert_records', '分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。大表环境（如 hbos-test）首查可能需要 20 秒以上，属正常，不要按超时重试。', {
     appCode: z.string().optional().describe('应用编码'),
     envCode: z.string().optional().describe('环境编码（如 yhyy）'),
     clusterName: z.string().optional().describe('k8s 集群名'),

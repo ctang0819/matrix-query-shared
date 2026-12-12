@@ -176,3 +176,34 @@ test('one MCP selects all seven connectors and rejects unsupported routes before
     await rm(directory, {recursive: true, force: true});
   }
 });
+
+test('error results keep a JSON text block for hosts that render errors from content', {timeout: 12000}, async () => {
+  // Regression contract: the Qoder host renders isError results only from
+  // content text and ignores structuredContent, so a payload-slimming change
+  // that empties content on errors blinds the model (batch-2 incident).
+  const entry = fileURLToPath(new URL('../scripts/matrix-unified-server.mjs', import.meta.url));
+  const guard = fileURLToPath(new URL('./fixtures/block-network.mjs', import.meta.url));
+  const directory = await mkdtemp(path.join(tmpdir(), 'matrix-error-path-'));
+  const client = new Client({name: 'matrix-error-path-test', version: '1'});
+  try {
+    await client.connect(new StdioClientTransport({command: process.execPath, args: [entry], stderr: 'pipe',
+      env: {MATRIX_UNIFIED_TEST_PRELOAD: guard, MATRIX_DIAGNOSIS_ARCHIVE_DIR: directory}}));
+    const calls = [
+      {name: 'matrix_monitor_clusters', arguments: {target: {profile: 'zy'}}},
+      {name: 'matrix_query', arguments: {target: {profile: 'td'}, sql: 'SELECT 1'}},
+      {name: 'matrix_trace', arguments: {target: {profile: 'yh'}, traceId: 'bad', startTime: '2026-13-99 99:99:99', endTime: '2026-13-99 99:99:99'}},
+    ];
+    for (const request of calls) {
+      const result = await client.callTool(request);
+      assert.equal(result.isError, true, `${request.name} should fail`);
+      const text = result.content?.[0]?.text;
+      assert.ok(text, `${request.name} 的 isError 结果必须带 content text 块`);
+      const payload = JSON.parse(text);
+      assert.equal(typeof payload.error?.code, 'string', `${request.name} 的 text 必须是含 error.code 的 JSON`);
+      assert.equal(typeof payload.error?.message, 'string');
+    }
+  } finally {
+    await client.close();
+    await rm(directory, {recursive: true, force: true});
+  }
+});

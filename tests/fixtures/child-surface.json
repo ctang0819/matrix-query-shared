@@ -1240,7 +1240,7 @@
   },
   {
    "name": "yh_matrix_monitor_alert_records",
-   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。",
+   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。大表环境（如 hbos-test）首查可能需要 20 秒以上，属正常，不要按超时重试。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -4180,7 +4180,7 @@
   },
   {
    "name": "hbos_matrix_monitor_alert_records",
-   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。",
+   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。大表环境（如 hbos-test）首查可能需要 20 秒以上，属正常，不要按超时重试。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -6995,7 +6995,7 @@
   },
   {
    "name": "fygs_matrix_monitor_alert_records",
-   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。",
+   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。大表环境（如 hbos-test）首查可能需要 20 秒以上，属正常，不要按超时重试。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -9905,7 +9905,7 @@
   },
   {
    "name": "td_matrix_monitor_alert_records",
-   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。",
+   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。大表环境（如 hbos-test）首查可能需要 20 秒以上，属正常，不要按超时重试。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -15067,7 +15067,7 @@
   },
   {
    "name": "hnxk_matrix_monitor_alert_records",
-   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。",
+   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。大表环境（如 hbos-test）首查可能需要 20 秒以上，属正常，不要按超时重试。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
