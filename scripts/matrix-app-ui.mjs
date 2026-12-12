@@ -204,6 +204,15 @@ function hostContext(value) {
 }
 
 /* ---- page actions ---------------------------------------------------- */
+let bootstrapped = false;
+function bootstrap(result) {
+  const profiles = result?.structuredContent?.profiles;
+  if (bootstrapped || !Array.isArray(profiles) || !profiles.length) return;
+  bootstrapped = true;
+  const options = profiles.map(p => '<option value="' + esc(p.profile) + '">' + esc(p.label) + "</option>").join("");
+  for (const sel of ["#alert-profile", "#trace-profile", "#inv-profile"]) { const el = $(sel); if (el) el.innerHTML = options; }
+  if (ready && mode === "console") void refreshAlerts();
+}
 async function callTool(name, args) {
   report("查询中…");
   try {
@@ -273,6 +282,7 @@ function receive(event) {
   }
   if (message.method === "ui/notifications/tool-result") {
     if (mode === "card") { $("#content").innerHTML = renderResult(message.params); report("已同步"); size(); }
+    else bootstrap(message.params);
   } else if (message.method === "ui/notifications/tool-cancelled") {
     report("查询已取消。");
   } else if (message.method === "ui/notifications/host-context-changed") {
@@ -309,10 +319,10 @@ if (window.parent === window) {
     hostContext(result.hostContext ?? {});
     send({ method: "ui/notifications/initialized", params: {} });
     if (mode === "console") {
-      const profiles = JSON.parse(__PROFILES_JSON__);
-      const options = profiles.map(p => '<option value="' + esc(p.profile) + '">' + esc(p.label) + "</option>").join("");
-      for (const sel of ["#alert-profile", "#trace-profile", "#inv-profile"]) { const el = $(sel); if (el) el.innerHTML = options; }
-      if (ready) void refreshAlerts();
+      const profiles = JSON.parse("__PROFILES_JSON__");
+      if (Array.isArray(profiles) && profiles.length) bootstrap({structuredContent: {profiles}});
+      else report("医院列表为空，请检查 profiles 配置。", true);
+      if (ready && bootstrapped) void refreshAlerts();
       else report("此宿主不提供应用内工具调用，仅展示由对话发起的结果。", true);
     }
     report(ready ? "已连接。" : "仅展示模式。");
