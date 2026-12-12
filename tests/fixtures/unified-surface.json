@@ -1,6 +1,19 @@
 {
  "tools": [
   {
+   "name": "matrix_app_console",
+   "description": "打开 Matrix 排查台：实时告警时间线、链路查询和快速排查面板。无需参数。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "matrix_arthas_cancel",
    "description": "取消当前 MCP 服务创建的任务并关闭该任务的 Arthas 会话；也可关闭已结束的任务。",
    "annotations": {

@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { archiveContextSchema, archiveDescription, createDiagnosisArchive } from './matrix-diagnosis-archive.mjs';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { CallToolRequestSchema, ListToolsRequestSchema, ListResourcesRequestSchema, ReadResourceRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { CARD_RESOURCE_URI, CONSOLE_RESOURCE_URI, getCardHtml, getConsoleHtml } from './matrix-app-ui.mjs';
 import { z } from 'zod';
 import { buildLogRequest, usableTraceId } from './matrix-logs.mjs';
 import { createBackends, nativeMqCall } from './matrix-unified-adapters.mjs';
@@ -29,7 +30,7 @@ const stableDiscoveryCache = new Map();
 const stableDiscoveryInflight = new Map();
 const prewarmEnabled = process.env.MATRIX_PREWARM === 'true' || process.env.MATRIX_PREWARM === '1';
 const prewarmedProfiles = new Set();
-const server = new Server({name: 'matrix-query', version: '0.1.0'}, {capabilities: {tools: {}}});
+const server = new Server({name: 'matrix-query', version: '0.2.0'}, {capabilities: {tools: {}, resources: {}}});
 const readonly = {readOnlyHint: true, destructiveHint: false, openWorldHint: false};
 const targetSchema = {type: 'object', required: ['profile'], additionalProperties: false, properties: {
   profile: {type: 'string', enum: Object.keys(profiles)},
@@ -121,6 +122,17 @@ function canonicalizeSchema(schema) {
 // in wording merge instead of accumulating as anyOf alternatives.
 const schemaKey = schema => JSON.stringify(schema, (key, value) => key === 'description' ? undefined : value);
 
+// Model-called tools whose structuredContent the app card renders visually.
+const APP_CARD_TOOLS = new Set(['trace', 'logs', 'monitor_current_alerts', 'monitor_alert_records', 'investigate']);
+const appEntrypoints = [{type: 'global'}, {type: 'thread'}];
+const appConsoleTool = {
+  name: 'matrix_app_console', title: '排查台',
+  description: '打开 Matrix 排查台：实时告警时间线、链路查询和快速排查面板。无需参数。',
+  annotations: readonly,
+  inputSchema: {type: 'object', additionalProperties: false},
+  _meta: {ui: {resourceUri: CONSOLE_RESOURCE_URI, visibility: ['app']}, 'qoder/ui': {entrypoints: appEntrypoints}},
+};
+
 function buildToolList() {  const routes = new Map();
   for (const [profile, entries] of Object.entries(routeCatalog)) {
     for (const [name, tool] of entries) {
@@ -138,7 +150,7 @@ function buildToolList() {  const routes = new Map();
     },
     mq_message: {topicName: string, msgId: string, includeBody: {type: 'boolean'}},
   };
-  return [...baseTools, ...[...routes].sort(([left], [right]) => left.localeCompare(right)).map(([name, choices]) => {
+  const list = [...baseTools, ...[...routes].sort(([left], [right]) => left.localeCompare(right)).map(([name, choices]) => {
     const properties = {};
     const contributors = new Map();
     for (const {profile, tool} of choices) {
@@ -191,9 +203,13 @@ function buildToolList() {  const routes = new Map();
       mq_message: '按 Topic 和消息 ID 查询消息详情及可用的消费轨迹。',
       mq_messages: '按 Topic、时间范围、消息 ID 或 Key 查询 MQ 消息。以环境能力为准。',
     };
-    return {...describe(name, descriptions[name] || choices[0].tool.description, properties, [...new Set(['target', ...required])]),
+    const built = {...describe(name, descriptions[name] || choices[0].tool.description, properties, [...new Set(['target', ...required])]),
       annotations: choices.some(({tool}) => tool.annotations?.readOnlyHint === false) ? {destructiveHint: false} : readonly};
-  })];
+    return built;
+  }), appConsoleTool];
+  // App cards attach last so both routed and base tools (investigate) get one.
+  return list.map(tool => APP_CARD_TOOLS.has(tool.name.slice(7)) && !tool._meta
+    ? {...tool, _meta: {ui: {resourceUri: CARD_RESOURCE_URI}}} : tool);
 }
 
 const routeCatalog = JSON.parse(await readFile(new URL('./matrix-unified-catalog.json', import.meta.url), 'utf8'));
@@ -669,11 +685,36 @@ async function health(target, args, signal, backend) {
 }
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({tools: toolList}));
+const APP_RESOURCES = [
+  {uri: CARD_RESOURCE_URI, name: 'Matrix 查询结果', mimeType: 'text/html;profile=mcp-app'},
+  {uri: CONSOLE_RESOURCE_URI, name: 'Matrix 排查台', mimeType: 'text/html;profile=mcp-app'},
+];
+server.setRequestHandler(ListResourcesRequestSchema, async () => ({resources: APP_RESOURCES}));
+server.setRequestHandler(ReadResourceRequestSchema, async ({params}) => {
+  const uri = params?.uri;
+  if (uri === CARD_RESOURCE_URI) {
+    return {contents: [{uri, mimeType: 'text/html;profile=mcp-app', text: getCardHtml(),
+      _meta: {'qoder/ui': {availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'inline'}}}]};
+  }
+  if (uri === CONSOLE_RESOURCE_URI) {
+    const profileList = Object.entries(profiles).map(([profile, config]) => ({profile, label: config.label}));
+    return {contents: [{uri, mimeType: 'text/html;profile=mcp-app', text: getConsoleHtml(profileList),
+      _meta: {'qoder/ui': {availableDisplayModes: ['fullscreen'], preferredDisplayMode: 'fullscreen'}}}]};
+  }
+  throw new Error('Resource not found: ' + uri);
+});
 async function handleToolInner(params, signal) {
   const startedAt = new Date().toISOString();
   const started = performance.now();
   const {target, ...args} = params.arguments || {};
   const operation = params.name.startsWith('matrix_') ? params.name.slice(7) : '';
+  if (operation === 'app_console') {
+    return toolResult({
+      app: 'console',
+      note: '排查台已打开。可用面板：实时告警（monitor 工具）、链路查询（matrix_trace）、快速排查（investigate）。',
+      profiles: Object.entries(profiles).map(([profile, config]) => ({profile, label: config.label})),
+    });
+  }
   try {    if (operation === 'diagnosis_archive') return toolResult(await archive.save(args));
     if (operation === 'targets') return toolResult({
       targets: Object.entries(profiles).map(([profile, config]) =>
