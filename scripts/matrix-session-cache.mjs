@@ -27,8 +27,8 @@ function sessionTtlMs() {
 }
 
 function validationTtlMs() {
-  const seconds = Number(process.env.MATRIX_AUTH_VALIDATION_TTL_SECONDS ?? 60);
-  return Number.isFinite(seconds) ? Math.max(0, Math.min(seconds, 300)) * 1000 : 60_000;
+  const seconds = Number(process.env.MATRIX_AUTH_VALIDATION_TTL_SECONDS ?? 300);
+  return Number.isFinite(seconds) ? Math.max(0, Math.min(seconds, 300)) * 1000 : 300_000;
 }
 
 export function createSessionStore(filePath = SESSION_CACHE_PATH) {

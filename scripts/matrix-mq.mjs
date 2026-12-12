@@ -12,9 +12,19 @@ export async function mqApi(client, endpoint, body = {}, method = 'POST') {
   return { data: response.json.data ?? null, success: true };
 }
 
+const MQ_INSTANCE_TTL_MS = (() => {
+  const seconds = Number(process.env.MATRIX_MQ_INSTANCE_TTL_SECONDS ?? 60);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0;
+})();
+const instanceCache = new Map();
+
 export async function mqInstances(client) {
+  const key = client.baseUrl || '';
+  const cached = MQ_INSTANCE_TTL_MS ? instanceCache.get(key) : null;
+  if (cached && Date.now() < cached.expiresAt) return cached.instances;
   const { data } = await mqApi(client, 'instance/list');
   if (!Array.isArray(data?.instances)) throw new MatrixQueryError('MQ 实例接口未返回 instances 数组。', { code: 'INVALID_MQ_RESPONSE' });
+  if (MQ_INSTANCE_TTL_MS) instanceCache.set(key, { instances: data.instances, expiresAt: Date.now() + MQ_INSTANCE_TTL_MS });
   return data.instances;
 }
 
