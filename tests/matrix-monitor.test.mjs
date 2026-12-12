@@ -135,7 +135,7 @@ test('Yuhang tools resolve the hospital cluster and reject a mismatched connecti
     z, makeClient: async () => client, toolResult: result => result, errorResult: error => { throw error; },
     validateSql: sql => sql, toolPrefix: 'yh',
   });
-  assert.equal(handlers.size, 13);
+  assert.equal(handlers.size, 16);
   assert.equal((await handlers.get('yh_matrix_monitor_clusters')({})).target.clusterName, '余杭一院');
   client.baseUrl = 'http://matrix-fygs.seenew.info:180';
   await assert.rejects(handlers.get('yh_matrix_monitor_clusters')({}), /连接与医院不一致/);
@@ -168,4 +168,82 @@ test('node history preserves missing series and reports incomplete data', async 
   assert.deepEqual(result.series.nodeNetTransmit, [[123, '0']]);
   assert.deepEqual(result.missingSeries, ['nodeNetReceive']);
   assert.equal(result.complete, false);
+});
+
+test('slow_sql_reports lists daily inspection reports with totals and download links', async () => {
+  const handlers = new Map();
+  const client = fakeClient({ ...clusterRoute,
+    '/v1/monitorManage/inspection/list': params => {
+      assert.equal(params.get('clusterId'), '1');
+      assert.match(params.get('startTime'), /^\d{4}-\d{2}-\d{2}$/);
+      return [
+        { id: 1110, gmtCreate: '2026-12-12T10:01:50+08:00', yesterdaySlowSqlTotal: 135, yesterdayalertTotal: 2338, brief: 0, downloadUrl: 'http://minio/report.xlsx', remark: '' },
+        { id: 1109, gmtCreate: '2026-12-11T10:01:20+08:00', yesterdaySlowSqlTotal: 90, yesterdayalertTotal: 1800, brief: 1, downloadUrl: 'http://minio/brief.xlsx' },
+      ];
+    },
+  });
+  registerFygsMonitorTools({ registerTool: (name, schema, handler) => handlers.set(name, handler) }, {
+    z, makeClient: async () => client, toolResult: result => result, errorResult: error => { throw error; },
+    validateSql: sql => sql,
+  });
+  const result = await handlers.get('fygs_matrix_monitor_slow_sql_reports')({});
+  assert.equal(result.returned, 2);
+  assert.equal(result.reports[0].slowSqlTotal, 135);
+  assert.equal(result.reports[0].alertTotal, 2338);
+  assert.equal(result.reports[0].brief, false);
+  assert.equal(result.reports[1].brief, true);
+  assert.match(result.reports[0].downloadUrl, /report\.xlsx$/);
+  assert.match(result.note, /xlsx/);
+  await assert.rejects(handlers.get('fygs_matrix_monitor_slow_sql_reports')({ startTime: '2026/12/01' }), /YYYY-MM-DD/);
+});
+
+test('current_alerts snapshots firing alerts and sanitizes sensitive labels', async () => {
+  const handlers = new Map();
+  const client = fakeClient({ ...clusterRoute,
+    '/v1/monitorManage/alertCenter/currentAlerts/list': params => {
+      assert.equal(params.get('clusterId'), '1');
+      return { data: [
+        { alertname: 'HighCpu', description: 'cpu > 90%', alertTime: '2026-12-12 10:00:00', state: 'active', labels: { appCode: 'hbos-gw', dingToken: 'hidden', receiver: 'hidden' } },
+        { alertname: 'PodRestart', description: 'restarted', alertTime: '2026-12-12 09:00:00', state: 'active', labels: { namespace: 'fygs-prd' } },
+      ] };
+    },
+  });
+  registerFygsMonitorTools({ registerTool: (name, schema, handler) => handlers.set(name, handler) }, {
+    z, makeClient: async () => client, toolResult: result => result, errorResult: error => { throw error; },
+    validateSql: sql => sql,
+  });
+  const result = await handlers.get('fygs_matrix_monitor_current_alerts')({});
+  assert.equal(result.returned, 2);
+  assert.equal(result.alerts[0].alertname, 'HighCpu');
+  assert.deepEqual(result.alerts[0].labels, { appCode: 'hbos-gw' });
+  assert.equal(result.alerts[0].state, 'active');
+  assert.match(result.note, /alert_records/);
+});
+
+test('alert_records paginates, filters server-side and forwards traceId next action', async () => {
+  const handlers = new Map();
+  const client = fakeClient({ ...clusterRoute,
+    '/v1/monitorManage/alertrecord/list': params => {
+      assert.equal(params.get('appCode'), 'hbos-outpatient');
+      assert.equal(params.get('level'), 'critical');
+      assert.equal(params.get('pageIndex'), '1');
+      assert.equal(params.get('pageSize'), '50');
+      return { dataSource: [
+        { id: 9, alertName: 'ErrorRateHigh', appCode: 'hbos-outpatient', envCode: 'yhyy', level: 'critical', status: 'firing',
+          startTime: '2026-12-12 10:00:00', endTime: '', message: 'boom'.repeat(300), traceId: 'abc123' },
+      ], pageInfo: { pageIndex: 1, pageSize: 50, total: 1 } };
+    },
+  });
+  registerFygsMonitorTools({ registerTool: (name, schema, handler) => handlers.set(name, handler) }, {
+    z, makeClient: async () => client, toolResult: result => result, errorResult: error => { throw error; },
+    validateSql: sql => sql,
+  });
+  const result = await handlers.get('fygs_matrix_monitor_alert_records')({ appCode: 'hbos-outpatient', level: 'critical' });
+  const row = result.records[0];
+  assert.equal(row.traceId, 'abc123');
+  assert.equal(row.message.length, 500);
+  assert.equal(row.endTime, null);
+  assert.equal(result.total, 1);
+  assert.equal(result.hasMore, false);
+  assert.deepEqual(result.nextActions, [{ tool: 'fygs_matrix_trace', arguments: { traceId: 'abc123', envCode: 'yhyy' } }]);
 });

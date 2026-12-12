@@ -18,8 +18,14 @@ const RESOURCE_PATHS = new Set([
   'cluster', 'centralDashboard', 'resource/clusterTotal', 'resource/node',
   'resource/pod', 'resource/podNamespace', 'resource/clusterAlertInfo',
   'graphTable/list', 'graphTable/category/name/list', 'graphDatasource/list',
+  'inspection/list', 'alertCenter/currentAlerts/list', 'alertrecord/list',
   ...['Cpu', 'Mem', 'Disk', 'Load', 'IO', 'File', 'Socket', 'NetWork'].map(name => `resource/node${name}`),
 ]);
+
+function sanitizeAlertLabels(labels) {
+  return Object.fromEntries(Object.entries(labels || {}).filter(([key]) =>
+    !/token|password|secret|phone|receiver/i.test(key)));
+}
 
 async function requestJson(client, path, body) {
   monitorScope(client);
@@ -94,17 +100,21 @@ function boardSummary(board) {
   };
 }
 
+const BOARD_CACHE_TTL_MS = 60_000;
+const boardCache = new Map();
+
 async function findBoard(client, target, graphUuid) {
-  let pageIndex = 1;
-  let data;
-  do {
-    data = await monitorApi(client, 'graphTable/list', { clusterCode: target.clusterId, pageIndex, pageSize: 100 });
+  const key = `${client.baseUrl}|${target.clusterId}`;
+  let cached = boardCache.get(key);
+  if (!cached || Date.now() >= cached.expiresAt) {
+    const data = await monitorApi(client, 'graphTable/list', { clusterCode: target.clusterId, pageIndex: 1, pageSize: -1 });
     if (!Array.isArray(data?.dataSource) || !data.pageInfo) throw new Error('Invalid dashboard list response.');
-    const match = data.dataSource.find(board => board.graphUuid === graphUuid);
-    if (match) return match;
-    pageIndex += 1;
-  } while ((pageIndex - 1) * 100 < data.pageInfo.total);
-  throw new MatrixQueryError('该大盘不在所选监控集群中。', { code: 'MONITOR_DASHBOARD_NOT_FOUND' });
+    cached = { rows: data.dataSource, expiresAt: Date.now() + BOARD_CACHE_TTL_MS };
+    boardCache.set(key, cached);
+  }
+  const match = cached.rows.find(board => board.graphUuid === graphUuid);
+  if (!match) throw new MatrixQueryError('该大盘不在所选监控集群中。', { code: 'MONITOR_DASHBOARD_NOT_FOUND' });
+  return match;
 }
 
 function flattenPanels(panels = []) {
@@ -205,7 +215,10 @@ export function trimMonitorResults(results, limit) {
 
 export async function queryMonitorPanel(client, args, validateSql) {
   const target = await resolveMonitorCluster(client, args);
-  const { board, dashboard } = await loadDashboard(client, target, args.graphUuid);
+  const [{ board, dashboard }, sources] = await Promise.all([
+    loadDashboard(client, target, args.graphUuid),
+    listDatasources(client, target),
+  ]);
   const panel = flattenPanels(dashboard.panels).find(panel => panel.id === args.panelId);
   if (!panel) throw new Error('大盘中没有该 panelId。');
   const time = monitorTimeRange(args);
@@ -220,7 +233,6 @@ export async function queryMonitorPanel(client, args, validateSql) {
     __range: `${time.end - time.start}s`, __range_s: time.end - time.start,
     __range_ms: (time.end - time.start) * 1000, __from: time.start * 1000, __to: time.end * 1000,
   };
-  const sources = await listDatasources(client, target);
   const queries = (panel.targets || []).filter(query => !query.hide && (!args.refId || query.refId === args.refId)).map(query => {
     const reference = query.datasource || panel.datasource || board.dsName;
     const referenceName = typeof reference === 'object' ? reference.uid : reference;
@@ -319,6 +331,33 @@ export function registerMonitorTools(server, { z, makeClient, toolResult, errorR
     const target = await resolveMonitorCluster(client, args);
     return { ...stamp(target), namespaces: await monitorApi(client, 'resource/podNamespace', { clusterId: target.clusterId }) };
   });
+  register('slow_sql_reports', '查询每日巡检报告清单：昨日慢 SQL 总数、告警总数和报告 xlsx 下载链接。慢 SQL 明细在报告文件内。', {
+    ...cluster,
+    startTime: z.string().optional().describe('开始日期 YYYY-MM-DD，默认 7 天前（北京时间）'),
+    endTime: z.string().optional().describe('结束日期 YYYY-MM-DD，默认今天'),
+  }, async (client, args) => {
+    const target = await resolveMonitorCluster(client, args);
+    const beijingDate = ms => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
+    const end = args.endTime ?? beijingDate(Date.now());
+    const start = args.startTime ?? beijingDate(Date.now() - 6 * 86_400_000);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || end < start) {
+      throw new MatrixQueryError('日期需为 YYYY-MM-DD 且结束不早于开始。', { code: 'INVALID_ARGUMENT' });
+    }
+    const data = await monitorApi(client, 'inspection/list', { clusterId: target.clusterId, startTime: start, endTime: end });
+    const reports = (Array.isArray(data) ? data : []).map(row => ({
+      id: row?.id ?? null,
+      generatedAt: row?.gmtCreate ?? null,
+      slowSqlTotal: row?.yesterdaySlowSqlTotal ?? null,
+      alertTotal: row?.yesterdayalertTotal ?? null,
+      brief: row?.brief === 1,
+      downloadUrl: row?.downloadUrl ?? null,
+      remark: row?.remark || undefined,
+    }));
+    return {
+      ...stamp(target), range: { start, end }, reports, returned: reports.length,
+      note: '报告由后端每日定时巡检任务生成；slowSqlTotal/alertTotal 是生成时统计的"昨日"数量，慢 SQL 明细（SQL 文本、执行次数、耗时）在 downloadUrl 的 xlsx 内。',
+    };
+  });
   register('node_history', '查询富阳监控大盘节点详情的 CPU、内存、磁盘、负载、IO、文件、Socket 或网络历史指标。', {
     ...cluster, ...time, nodeIP: z.string().min(1),
     metric: z.enum(['Cpu', 'Mem', 'Disk', 'Load', 'IO', 'File', 'Socket', 'NetWork']),
@@ -349,10 +388,65 @@ export function registerMonitorTools(server, { z, makeClient, toolResult, errorR
     const data = await monitorApi(client, 'resource/clusterAlertInfo', { clusterId: target.clusterId });
     const alerts = data.flatMap(row => Object.entries(row).map(([name, alert]) => ({
       name, activeAt: alert.activeAt, description: alert.description,
-      labels: Object.fromEntries(Object.entries(alert.labels || {}).filter(([key]) =>
-        !/token|password|secret|phone|receiver/i.test(key))),
+      labels: sanitizeAlertLabels(alert.labels),
     })));
     return { ...stamp(target), alerts };
+  });
+  register('current_alerts', '查询当前未恢复的实时告警（告警中心 currentAlerts），巡检和事件开局的平台侧视角。', cluster, async (client, args) => {
+    const target = await resolveMonitorCluster(client, args);
+    const data = await monitorApi(client, 'alertCenter/currentAlerts/list', { clusterId: target.clusterId });
+    const rows = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
+    const alerts = rows.map(row => ({
+      alertname: row?.alertname ?? null,
+      description: row?.description ?? null,
+      alertTime: row?.alertTime ?? row?.activeAt ?? row?.startsAt ?? null,
+      state: row?.state ?? null,
+      labels: sanitizeAlertLabels(row?.labels),
+    }));
+    return { ...stamp(target), alerts, returned: alerts.length,
+      note: '仅当前未恢复告警的实时快照；空结果不代表该时段没有历史告警，历史请用 alert_records。' };
+  });
+  register('alert_records', '分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。', {
+    appCode: z.string().optional().describe('应用编码'),
+    envCode: z.string().optional().describe('环境编码（如 yhyy）'),
+    clusterName: z.string().optional().describe('k8s 集群名'),
+    alertName: z.string().optional(),
+    level: z.string().optional().describe('告警级别，如 warning/critical'),
+    status: z.string().optional().describe('告警状态，如 firing/resolved'),
+    alertType: z.string().optional(),
+    ...page,
+  }, async (client, args) => {
+    const pageIndex = args.pageIndex ?? 1;
+    const pageSize = args.pageSize ?? 50;
+    const data = await monitorApi(client, 'alertrecord/list', {
+      pageIndex, pageSize,
+      appCode: args.appCode, envCode: args.envCode, clusterName: args.clusterName,
+      alertName: args.alertName, level: args.level, status: args.status, alertType: args.alertType,
+    });
+    if (!data?.pageInfo || (data.dataSource !== null && !Array.isArray(data.dataSource))) {
+      throw new Error('Invalid alert record response.');
+    }
+    const records = (data.dataSource || []).map(row => ({
+      id: row?.id ?? null, alertName: row?.alertName ?? null, appCode: row?.appCode ?? null,
+      envCode: row?.envCode ?? null, clusterName: row?.clusterName ?? null,
+      level: row?.level ?? null, status: row?.status ?? null, alertType: row?.alertType ?? null,
+      startTime: row?.startTime || null, endTime: row?.endTime || null,
+      instance: row?.instance ?? null,
+      message: typeof row?.message === 'string' ? row.message.slice(0, 500) : row?.message ?? null,
+      traceId: row?.traceId || null,
+    }));
+    const total = typeof data.pageInfo.total === 'number' ? data.pageInfo.total : Number(data.pageInfo.total) || null;
+    const firstTrace = records.find(row => row.traceId);
+    const nextActions = firstTrace && toolPrefix
+      ? [{ tool: `${toolPrefix}_matrix_trace`, arguments: { traceId: firstTrace.traceId, ...(firstTrace.envCode ? { envCode: firstTrace.envCode } : {}) } }]
+      : [];
+    return {
+      records, total, returned: records.length, pageIndex, pageSize,
+      hasMore: total != null && pageIndex * pageSize < total,
+      coverage: { pagination: 'backend', complete: total != null && pageIndex * pageSize >= total },
+      note: 'message 截断到 500 字符；traceId 非空时可直接用 trace 工具查调用树、用 logs 工具按 traceId 关键字查日志。',
+      ...(nextActions.length ? { nextActions } : {}),
+    };
   });
   register('dashboards', '分页发现基础监控大盘，返回 graphUuid、分类、数据源和链接。', {
     ...cluster, ...page, keyword: z.string().optional(), category: z.string().optional(),
