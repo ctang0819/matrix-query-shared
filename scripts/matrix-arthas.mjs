@@ -217,6 +217,68 @@ export function registerPodTools(server, {
     transport.close();
     return { target: normalized, connected: true, checked: 'websocket' };
   });
+  register('pod_events', `查询 ${label} Pod 或 Deployment 的 K8s 事件（调度失败、探针失败、重启、OOM 等）。`, {
+    ...(clusterEnvs ? {cluster: z.enum(Object.keys(clusterEnvs)).optional().describe('集群；默认 A')} : {}),
+    kind: z.enum(['pod', 'deployment']).default('pod'),
+    podName: z.string().min(1).max(253).optional().describe('kind=pod 时必填；完整 Pod 名称'),
+    appCode: z.string().min(1).max(120).optional().describe('kind=deployment 时必填；应用 CODE'),
+  }, async args => {
+    if (args.kind === 'pod' && !args.podName) throw fail('INVALID_ARGUMENT', 'kind=pod 需要提供 podName。');
+    if (args.kind === 'deployment' && !args.appCode) throw fail('INVALID_ARGUMENT', 'kind=deployment 需要提供 appCode。');
+    const envCode = clusterEnvs ? (clusterEnvs[args.cluster ?? 'A'] ?? fixedEnvCode) : fixedEnvCode;
+    if (!envCode) throw fail('ARTHAS_TARGET_INVALID', '无法确定目标环境。');
+    const client = await getClient();
+    const params = new URLSearchParams({ envCode });
+    const path = args.kind === 'deployment'
+      ? (params.set('appCode', args.appCode), 'listDeploymentEvent')
+      : (params.set('instName', args.podName), 'listPodEvent');
+    const response = await client.request(`${client.apiPrefix}/appManage/deployInfo/instance/${path}?${params}`);
+    if (!response.ok || response.json?.success !== true) {
+      throw fail('POD_EVENTS_FAILED', response.json?.errorMsg || `Pod 事件查询失败 (HTTP ${response.status})`);
+    }
+    const events = (Array.isArray(response.json.data) ? response.json.data : []).map(event => ({
+      type: event?.type ?? null,
+      reason: event?.reason ?? null,
+      message: typeof event?.message === 'string' ? event.message.slice(0, 600) : event?.message ?? null,
+      lastUpdateTime: event?.lastUpdateTime ?? null,
+    }));
+    return {
+      target: { envCode, ...(args.cluster ? {cluster: args.cluster} : {}) }, kind: args.kind,
+      ...(args.kind === 'pod' ? {podName: args.podName} : {appCode: args.appCode}),
+      events, returned: events.length,
+      coverage: 'K8s 事件通常只保留约 1 小时；空列表表示当前没有活跃事件，不代表从未发生。重启次数等长期指标请用 monitor_pods。',
+    };
+  });
+  register('pod_log_tail', `读取 ${label} Pod 容器最后 100 行日志（含上一次崩溃前的日志，排查重启/CrashLoop 时直接看 previous）。`, {
+    ...(clusterEnvs ? {cluster: z.enum(Object.keys(clusterEnvs)).optional().describe('集群；默认 A')} : {}),
+    appCode: z.string().min(1).max(120).describe('应用 CODE；容器名默认与应用同名'),
+    podName: z.string().min(1).max(253).describe('完整 Pod 名称'),
+    container: z.string().max(120).optional().describe('容器名，默认取 appCode'),
+  }, async args => {
+    const envCode = clusterEnvs ? (clusterEnvs[args.cluster ?? 'A'] ?? fixedEnvCode) : fixedEnvCode;
+    if (!envCode) throw fail('ARTHAS_TARGET_INVALID', '无法确定目标环境。');
+    const client = await getClient();
+    const response = await client.request(`${client.apiPrefix}/appManage/deployInfo/instance/container/log`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ appCode: args.appCode, envCode, instName: args.podName, containerName: args.container ?? args.appCode }),
+    });
+    if (!response.ok || response.json?.success !== true) {
+      throw fail('POD_LOG_TAIL_FAILED', response.json?.errorMsg || `容器日志查询失败 (HTTP ${response.status})`);
+    }
+    const data = response.json.data ?? {};
+    const toLines = text => (typeof text === 'string' && text.trim() && !/^获取.*日志失败/.test(text.trim())
+      ? text.replace(/\r/g, '').split('\n').filter(line => line.trim()).slice(0, 100).map(line => line.slice(0, 1000))
+      : null);
+    const current = toLines(data.currentLog);
+    const previous = toLines(data.previousLog);
+    return {
+      target: { envCode, ...(args.cluster ? {cluster: args.cluster} : {}) },
+      appCode: args.appCode, podName: args.podName, container: args.container ?? args.appCode,
+      current: current ?? { unavailable: data.currentLog },
+      ...(previous ? {previous} : {}),
+      coverage: 'current 为容器当前最后 100 行；previous 为上一次容器实例（崩溃前）的最后 100 行，CrashLoop 排查优先看它。行级截断 1000 字符。',
+    };
+  });
   register('pod_arthas_check', `验证 ${label} Pod 的 Arthas API 和命令执行能力。`, target, checkArthas);
   // Keep the old name for callers that already use it; it means an Arthas check.
   register('pod_login', `兼容入口：登录并验证 ${label} Pod 的 Arthas 诊断能力。`, target, checkArthas);
