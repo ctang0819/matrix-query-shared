@@ -99,6 +99,8 @@ test('an empty complete log result is no_match instead of ok', async () => {
   const client = {baseUrl, apiPrefix: '/v1', async request(path) {
     const {pathname} = new URL(path, baseUrl);
     if (pathname === '/v1/logManage/logSearch/query') return ok({total: 0, logs: []});
+    if (pathname === '/v1/logManage/logSearch/searchEsByBodyString') return ok(JSON.stringify({hits: {total: {value: 0}}, aggregations: {}}));
+    if (pathname === '/v1/trafficMap/tracing/search') return ok({dataSource: [], pageInfo: {total: 0}});
     assert.fail('unexpected Matrix request: ' + pathname);
   }};
   const result = await investigateYhIncident(client, {...window, cluster: 'A', keyword: 'no-such-token'});

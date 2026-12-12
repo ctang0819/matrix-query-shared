@@ -1,8 +1,8 @@
 import { MatrixQueryError } from './matrix-client.mjs';
-import { buildLogRequest, queryLogs } from './matrix-logs.mjs';
+import { buildLogRequest, queryLogs, queryLogStats } from './matrix-logs.mjs';
 import { resolveMqInstance, mqApi } from './matrix-mq.mjs';
 import { monitorResources } from './matrix-monitor.mjs';
-import { traceApi } from './matrix-traces.mjs';
+import { traceApi, searchTraces } from './matrix-traces.mjs';
 import { analyzeTrace } from './matrix-trace-analysis.mjs';
 import { logErrorFindings, logLevelCounts } from './matrix-findings.mjs';
 import { queryYhDeployments } from './matrix-yh-deployments.mjs';
@@ -120,6 +120,26 @@ export async function investigateYhIncident(client, args, range = windowFor(args
     const result = await queryLogs(scopedClient, { ...filters, indexMode, limit: LOG_LIMIT }, { toolPrefix: 'yh', includeMqIdentity: true });
     return { ...result, complete: result.coverage.complete };
   })));
+  // Error distribution and the slowest error traces are independent of the log
+  // rows, so they run in the first parallel batch. They turn "where is it
+  // failing and since when" into part of the first response instead of a
+  // follow-up the caller has to think of.
+  const beijing = seconds => new Date(Number(seconds) * 1000 + 8 * 3600_000).toISOString().slice(0, 19).replace('T', ' ');
+  tasks.push(collect('log_stats', {indexMode: 'error_log'}, async () => {
+    const result = await queryLogStats(scopedClient, {
+      startTime: beijing(window.startTime), endTime: beijing(window.endTime),
+      indexMode: 'error_log', groupBy: 'appCode', size: 5,
+    }, { clusterLabels: {yhyy: 'A', 'yhyy-clusterb': 'B'} });
+    return {...result, found: result.total > 0, complete: true};
+  }));
+  if (!args.traceId) {
+    tasks.push(collect('trace_search', {}, async () => {
+      const result = await searchTraces(scopedClient, {
+        traceState: 'ERROR', startTime: beijing(window.startTime), endTime: beijing(window.endTime), pageSize: 3,
+      }, { envCode, cluster: envCode === 'yhyy' ? 'A' : 'B', toolPrefix: 'yh' });
+      return {...result, found: result.total > 0};
+    }));
+  }
 
   const traceIds = new Set();
   const traceCandidates = new Set();
@@ -260,6 +280,14 @@ export async function investigateYhIncident(client, args, range = windowFor(args
       }
     }
     if (item.source === 'trace' && result.found) addEvent('trace', 'trace_started', result.startTime, item.target);
+    if (item.source === 'trace_search' && result.found) {
+      for (const found of result.traces ?? []) {
+        addEvent('trace_search', 'error_trace', [found.startMs], {
+          traceId: found.traceId, durationMs: found.durationMs,
+          endpoint: found.endpointNames?.[0], isError: found.isError,
+        });
+      }
+    }
     if (item.source === 'mq_subscriptions') {
       for (const group of result.groups) {
         if (Number(group.delay) > 0) findings.push({type: 'mq_backlog', ...item.target, ...group});
