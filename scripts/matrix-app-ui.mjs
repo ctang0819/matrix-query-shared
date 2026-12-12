@@ -25,8 +25,13 @@ export function extractText(result) {
 export function renderError(message) {
   return '<div class="panel"><span class="chip err">查询失败</span> ' + escapeHtml(message) + "</div>";
 }
-export function renderTraceTree(node, depth, total, out) {
+export function renderTraceTree(node, depth, total, out, budget = {count: 0, limit: 250}) {
   if (!node || depth > 40) return;
+  budget.count++;
+  if (budget.count > budget.limit) {
+    if (budget.count === budget.limit + 1) out.push('<div class="node muted">…调用树过大，已截断渲染；完整数据见对话。</div>');
+    return;
+  }
   const dur = Math.max(0, (Number(node.endTime) || 0) - (Number(node.startTime) || 0));
   const pct = total > 0 ? Math.min(100, Math.round(dur / total * 100)) : 0;
   out.push('<div class="node"><div class="head">' +
@@ -36,7 +41,7 @@ export function renderTraceTree(node, depth, total, out) {
     '<span class="ms">' + fmtMs(dur) + "</span>" +
     '<span class="bar' + (node.isError ? " err" : "") + '" style="flex:1;max-width:180px"><i style="width:' + pct + '%"></i></span>' +
     "</div>");
-  for (const child of node.children || []) renderTraceTree(child, depth + 1, total, out);
+  for (const child of node.children || []) renderTraceTree(child, depth + 1, total, out, budget);
   out.push("</div>");
 }
 export function renderTrace(result) {
@@ -64,7 +69,7 @@ export function renderTrace(result) {
   if (data.found !== false && data.trace) {
     const total = Math.max(1, (Number(data.trace.endTime) || 0) - (Number(data.trace.startTime) || 0));
     const tree = [];
-    renderTraceTree(data.trace, 0, total, tree);
+    renderTraceTree(data.trace, 0, total, tree, {count: 0, limit: result.__treeLimit ?? 250});
     parts.push('<div class="panel"><b>' + esc(data.trace.serviceCode || "") + "</b> <span class='muted'>调用树（耗时条为占全程比例）</span><div class='tree'>" + tree.join("") + "</div></div>");
   }
   return header + parts.join("");
@@ -270,10 +275,10 @@ async function refreshAlerts() {
     size();
   }
 }
-async function queryTrace() {
+async function queryTrace(detail) {
   const traceId = $("#trace-input").value.trim();
   if (!traceId) { report("请输入 traceId。", true); return; }
-  await callTool("matrix_trace", { target: { profile: $("#trace-profile").value }, traceId, detail: "full" });
+  await callTool("matrix_trace", { target: { profile: $("#trace-profile").value }, traceId, detail: detail || "summary" });
 }
 async function runInvestigate() {
   const appCode = $("#inv-app").value.trim();
@@ -384,7 +389,7 @@ const consoleShell = `<!doctype html>
   <div class="row">
     <div class="field"><label>医院</label><select id="trace-profile"></select></div>
     <div class="field" style="flex:2"><label>traceId</label><input id="trace-input" placeholder="粘贴完整 traceId" spellcheck="false"></div>
-    <button class="primary" id="trace-go">查询链路</button>
+    <button class="primary" id="trace-go">查询摘要</button><button id="trace-full">完整调用树</button>
   </div>
   <div id="trace-body"><div class="panel muted">支持 summary / full 渲染。</div></div>
 </section>
@@ -403,7 +408,8 @@ const consoleShell = `<!doctype html>
 <script>
 document.addEventListener("click", event => {
   if (event.target.id === "alert-refresh") void refreshAlerts();
-  if (event.target.id === "trace-go") void queryTrace();
+  if (event.target.id === "trace-go") void queryTrace("summary");
+  if (event.target.id === "trace-full") void queryTrace("full");
   if (event.target.id === "inv-go") void runInvestigate();
 });
 document.addEventListener("keydown", event => {
