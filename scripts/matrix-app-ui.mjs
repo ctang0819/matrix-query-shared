@@ -2,11 +2,131 @@
 // Two resources:
 //   ui://matrix-query/card.html     — inline renderer for model-called tools
 //   ui://matrix-query/console.html  — global/thread 排查台 (fullscreen)
-// Both are self-contained HTML; the page script is inlined by replacing the
-// /* APP_SCRIPT */ placeholder. No CDN, no build step.
+// Rendering helpers live in real module scope (unit-testable) and are injected
+// into the page script via Function.prototype.toString(); the page itself is
+// self-contained HTML with no CDN and no build step.
 
 export const CARD_RESOURCE_URI = 'ui://matrix-query/card.html';
 export const CONSOLE_RESOURCE_URI = 'ui://matrix-query/console.html';
+
+/* ---- pure renderers (also injected into the page) --------------------- */
+
+export function escapeHtml(v) { return String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+export function esc(v) { return escapeHtml(v); }
+export function fmtMs(v) { return v == null ? "—" : (Number(v) >= 1000 ? (Number(v) / 1000).toFixed(2) + "s" : Math.round(Number(v)) + "ms"); }
+export function unwrapEnvelope(result) {
+  const data = result.structuredContent ?? result.data ?? {};
+  return (data.data && typeof data.data === "object" && !Array.isArray(data.data)) ? data.data : data;
+}
+export function extractText(result) {
+  const block = (result.content || []).find(item => item.type === "text");
+  return block ? block.text.slice(0, 300) : "未知错误";
+}
+export function renderError(message) {
+  return '<div class="panel"><span class="chip err">查询失败</span> ' + escapeHtml(message) + "</div>";
+}
+export function renderTraceTree(node, depth, total, out) {
+  if (!node || depth > 40) return;
+  const dur = Math.max(0, (Number(node.endTime) || 0) - (Number(node.startTime) || 0));
+  const pct = total > 0 ? Math.min(100, Math.round(dur / total * 100)) : 0;
+  out.push('<div class="node"><div class="head">' +
+    '<span class="svc">' + esc(node.serviceCode || "?") + "</span>" +
+    '<span class="ep">' + esc(node.endpointName || "") + "</span>" +
+    (node.isError ? '<span class="chip err">错误</span>' : "") +
+    '<span class="ms">' + fmtMs(dur) + "</span>" +
+    '<span class="bar' + (node.isError ? " err" : "") + '" style="flex:1;max-width:180px"><i style="width:' + pct + '%"></i></span>' +
+    "</div>");
+  for (const child of node.children || []) renderTraceTree(child, depth + 1, total, out);
+  out.push("</div>");
+}
+export function renderTrace(result) {
+  const data = unwrapEnvelope(result);
+  const parts = [];
+  const header = '<div class="panel"><span class="chip">' + esc(data.target?.envCode || "") + (data.target?.cluster ? " / " + esc(data.target.cluster) : "") + "</span>" +
+    '<span class="chip">traceId</span> <span class="generic" style="display:inline">' + esc(data.traceId || "") + "</span>" +
+    (data.found === false ? '<span class="chip err">未找到链路</span>' : "") + "</div>";
+  if (data.summary) {
+    const s = data.summary;
+    parts.push('<div class="panel"><b>摘要</b> <span class="chip">spans ' + s.spanCount + "</span>" +
+      '<span class="chip ' + (s.errorSpanCount ? "err" : "") + '">错误 ' + (s.errorSpanCount ?? 0) + "</span>" +
+      '<span class="chip">服务 ' + s.serviceCount + "</span>" +
+      '<span class="chip">观察窗 ' + fmtMs(s.observedWindowMs) + "</span>");
+    if (Array.isArray(s.errorSpans) && s.errorSpans.length) {
+      parts.push("<h2>错误 spans</h2><table><tr><th>服务</th><th>端点</th><th>耗时</th></tr>");
+      for (const span of s.errorSpans.slice(0, 8)) {
+        parts.push("<tr" + (span.isError ? ' class="err"' : "") + "><td>" + esc(span.serviceCode) + "</td><td>" + esc(span.endpointName) + "</td><td>" + fmtMs(span.durationMs) + "</td></tr>");
+      }
+      parts.push("</table>");
+      if (s.omitted?.errorSpans) parts.push('<p class="muted">另有 ' + s.omitted.errorSpans + " 条错误未展示。</p>");
+    }
+    parts.push("</div>");
+  }
+  if (data.found !== false && data.trace) {
+    const total = Math.max(1, (Number(data.trace.endTime) || 0) - (Number(data.trace.startTime) || 0));
+    const tree = [];
+    renderTraceTree(data.trace, 0, total, tree);
+    parts.push('<div class="panel"><b>' + esc(data.trace.serviceCode || "") + "</b> <span class='muted'>调用树（耗时条为占全程比例）</span><div class='tree'>" + tree.join("") + "</div></div>");
+  }
+  return header + parts.join("");
+}
+export function renderLogs(result) {
+  const data = unwrapEnvelope(result);
+  const rows = Array.isArray(data.logs) ? data.logs : [];
+  if (!rows.length) return '<div class="panel"><span class="chip">无日志行</span> 检查时间窗、筛选条件或日志库；coverage 说明见对话。</div>';
+  const keys = ["timestamp", "@timestamp", "time", "level", "appCode", "podName", "message"].filter(k => rows.some(r => r && r[k] !== undefined));
+  let html = '<div class="panel"><span class="chip">返回 ' + rows.length + " 条</span>" +
+    (data.total != null ? '<span class="chip">命中 ' + data.total + "</span>" : "") +
+    (data.coverage?.hasMore ? '<span class="chip warn">有更多（用 offset 续页）</span>' : "") +
+    (data.coverage?.nextWindows?.length ? '<span class="chip warn">后端截断，建议拆窗</span>' : "") +
+    "<table><tr>" + keys.map(k => "<th>" + esc(k) + "</th>").join("") + "</tr>";
+  for (const row of rows.slice(0, 200)) {
+    const level = String(row.level || "").toLowerCase();
+    html += "<tr" + (level === "error" || level === "warn" ? ' class="err"' : "") + ">" +
+      keys.map(k => "<td>" + esc(k === "message" ? String(row[k] ?? "").slice(0, 400) : row[k]) + "</td>").join("") + "</tr>";
+  }
+  html += "</table>" + (rows.length > 200 ? '<p class="muted">仅渲染前 200 行，完整数据以对话为准。</p>' : "") + "</div>";
+  return html;
+}
+export function renderAlerts(result) {
+  const data = unwrapEnvelope(result);
+  const alerts = Array.isArray(data.alerts) ? data.alerts : Array.isArray(data.records) ? data.records : [];
+  if (!alerts.length) return '<div class="panel"><span class="chip ok">当前无告警</span> 空结果不代表没有历史告警。</div>';
+  const isRecords = Array.isArray(data.records);
+  let html = '<div class="panel"><span class="chip">' + alerts.length + " 条" + (isRecords ? "历史记录" : "实时告警") + "</span></div>";
+  for (const a of alerts.slice(0, 60)) {
+    const labels = a.labels ? Object.entries(a.labels).slice(0, 6).map(([k, v]) => '<span class="chip">' + esc(k) + "=" + esc(v) + "</span>").join("") : "";
+    const traceBtn = a.traceId ? ' <button class="ask-trace" data-trace="' + esc(a.traceId) + '" data-name="' + esc(a.alertName || a.alertname || "") + '">追问此 traceId</button>' : "";
+    html += '<div class="alert-item"><div class="name">' + esc(a.alertName || a.alertname || "?") +
+      ' <span class="chip ' + (String(a.status || a.state || "") === "resolved" ? "ok" : "warn") + '">' + esc(a.status || a.state || "") + "</span>" +
+      (a.level ? '<span class="chip">L' + esc(a.level) + "</span>" : "") + "</div>" +
+      '<div class="desc">' + esc(a.message || a.description || "") + "</div>" +
+      '<div class="when">' + esc(a.startTime || a.alertTime || "") + (a.endTime ? " → " + esc(a.endTime) : "") +
+      (a.appCode ? " · " + esc(a.appCode) : "") + (a.envCode ? " · " + esc(a.envCode) : "") + "</div>" +
+      (labels ? "<div>" + labels + "</div>" : "") + traceBtn + "</div>";
+  }
+  return html;
+}
+export function renderGeneric(result) {
+  const data = unwrapEnvelope(result);
+  if (result.isError || data.error) return renderError((data.error && data.error.message) || extractText(result));
+  const scalars = Object.entries(data).filter(([, v]) => v == null || ["string", "number", "boolean"].includes(typeof v)).slice(0, 12);
+  const counts = Object.entries(data).filter(([, v]) => Array.isArray(v));
+  let html = '<div class="panel">';
+  for (const [k, v] of scalars) html += '<div><span class="muted">' + esc(k) + ":</span> " + esc(v) + "</div>";
+  for (const [k, v] of counts.slice(0, 4)) html += '<div><span class="muted">' + esc(k) + ":</span> " + v.length + " 条</div>";
+  html += "</div><details class='panel'><summary class='muted' style='cursor:pointer'>完整数据</summary><div class='generic'>" + esc(JSON.stringify(data, null, 1).slice(0, 20000)) + "</div></details>";
+  return html;
+}
+export function renderResult(result) {
+  if (result.isError) return renderError(extractText(result));
+  const data = unwrapEnvelope(result);
+  if (data.trace || data.summary?.spanCount != null || data.traceId) return renderTrace(result);
+  if (Array.isArray(data.logs)) return renderLogs(result);
+  if (Array.isArray(data.alerts) || Array.isArray(data.records)) return renderAlerts(result);
+  return renderGeneric(result);
+}
+
+/* ---- page script (template; renderers injected via toString) ---------- */
 
 const STYLE = `
 :root { color-scheme: light; --bg:#f7f8fa; --surface:#fff; --text:#1f2329; --muted:#646a73; --line:#e5e6eb;
@@ -56,9 +176,8 @@ input, select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 
 .hidden { display: none; }
 `;
 
-function pageScript(mode) {
-  return `
-const mode = ${JSON.stringify(mode)};
+const pageScript = `
+const mode = __MODE__;
 const pending = new Map();
 let sequence = 0, ready = false, closed = false, context = {};
 const send = message => window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
@@ -82,130 +201,6 @@ function hostContext(value) {
   context = { ...context, ...value };
   if (["light", "dark"].includes(context.theme)) document.documentElement.dataset.theme = context.theme;
   size();
-}
-export function renderError(message) {
-  return '<div class="panel"><span class="chip err">查询失败</span> ' + escapeHtml(message) + "</div>";
-}
-function escapeHtml(v) { return String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
-function esc(v) { return escapeHtml(v); }
-function pick(obj, keys) { return keys.filter(k => obj && obj[k] !== undefined && obj[k] !== null && obj[k] !== ""); }
-function fmtMs(v) { return v == null ? "—" : (Number(v) >= 1000 ? (Number(v) / 1000).toFixed(2) + "s" : Math.round(Number(v)) + "ms"); }
-function fmtTime(v) {
-  if (v == null) return "—";
-  const n = Number(v);
-  if (Number.isFinite(n) && n > 1e12) return new Date(n).toLocaleString("zh-CN", { hour12: false });
-  return String(v);
-}
-
-/* ---- renderers ------------------------------------------------------- */
-export function renderTraceTree(node, depth, total, out) {
-  if (!node || depth > 40) return;
-  const start = Number(node.startTime) || 0, end = Number(node.endTime) || 0;
-  const dur = Math.max(0, end - start);
-  const pct = total > 0 ? Math.min(100, Math.round(dur / total * 100)) : 0;
-  out.push('<div class="node"><div class="head">' +
-    '<span class="svc">' + esc(node.serviceCode || "?") + "</span>" +
-    '<span class="ep">' + esc(node.endpointName || "") + "</span>" +
-    (node.isError ? '<span class="chip err">错误</span>' : "") +
-    '<span class="ms">' + fmtMs(dur) + "</span>" +
-    '<span class="bar' + (node.isError ? " err" : "") + '" style="flex:1;max-width:180px"><i style="width:' + pct + '%"></i></span>' +
-    "</div>");
-  for (const child of node.children || []) renderTraceTree(child, depth + 1, total, out);
-  out.push("</div>");
-}
-export function renderTrace(result) {
-  const data = result.structuredContent || {};
-  const parts = [];
-  const header = '<div class="panel"><span class="chip">' + esc(data.target?.envCode || "") + (data.target?.cluster ? " / " + esc(data.target.cluster) : "") + "</span>" +
-    '<span class="chip">traceId</span> <span class="generic" style="display:inline">' + esc(data.traceId || "") + "</span>" +
-    (data.found === false ? '<span class="chip err">未找到链路</span>' : "") + "</div>";
-  if (data.summary) {
-    const s = data.summary;
-    parts.push('<div class="panel"><b>摘要</b> <span class="chip">spans ' + s.spanCount + "</span>" +
-      '<span class="chip ' + (s.errorSpanCount ? "err" : "") + '">错误 ' + (s.errorSpanCount ?? 0) + "</span>" +
-      '<span class="chip">服务 ' + s.serviceCount + "</span>" +
-      '<span class="chip">观察窗 ' + fmtMs(s.observedWindowMs) + "</span>");
-    if (Array.isArray(s.errorSpans) && s.errorSpans.length) {
-      parts.push("<h2>错误 spans</h2><table><tr><th>服务</th><th>端点</th><th>耗时</th></tr>");
-      for (const span of s.errorSpans.slice(0, 8)) {
-        parts.push("<tr" + (span.isError ? ' class="err"' : "") + "><td>" + esc(span.serviceCode) + "</td><td>" + esc(span.endpointName) + "</td><td>" + fmtMs(span.durationMs) + "</td></tr>");
-      }
-      parts.push("</table>");
-      if (s.omitted?.errorSpans) parts.push('<p class="muted">另有 ' + s.omitted.errorSpans + " 条错误未展示。</p>");
-    }
-    parts.push("</div>");
-  }
-  if (data.found !== false && data.trace) {
-    const total = Math.max(1, (Number(data.trace.endTime) || 0) - (Number(data.trace.startTime) || 0));
-    const tree = [];
-    renderTraceTree(data.trace, 0, total, tree);
-    parts.push('<div class="panel"><b>' + esc(data.trace.serviceCode || "") + "</b> <span class='muted'>调用树（耗时条为占全程比例）</span><div class='tree'>" + tree.join("") + "</div></div>");
-  }
-  return header + parts.join("");
-}
-export function renderLogs(result) {
-  const outer = result.structuredContent ?? result.data ?? {};
-  // The unified layer nests the payload under .data; read whichever holds it.
-  const data = (outer.data && typeof outer.data === "object" && !Array.isArray(outer.data)) ? outer.data : outer;
-  const rows = Array.isArray(data.logs) ? data.logs : [];
-  if (!rows.length) return '<div class="panel"><span class="chip">无日志行</span> 检查时间窗、筛选条件或日志库；coverage 说明见对话。</div>';
-  const keys = ["timestamp", "@timestamp", "time", "level", "appCode", "podName", "message"].filter(k => rows.some(r => r && r[k] !== undefined));
-  let html = '<div class="panel"><span class="chip">返回 ' + rows.length + " 条</span>" +
-    (data.total != null ? '<span class="chip">命中 ' + data.total + "</span>" : "") +
-    (data.coverage?.hasMore ? '<span class="chip warn">有更多（用 offset 续页）</span>' : "") +
-    (data.coverage?.nextWindows?.length ? '<span class="chip warn">后端截断，建议拆窗</span>' : "") +
-    "<table><tr>" + keys.map(k => "<th>" + esc(k) + "</th>").join("") + "</tr>";
-  for (const row of rows.slice(0, 200)) {
-    const level = String(row.level || "").toLowerCase();
-    html += "<tr" + (level === "error" || level === "warn" ? ' class="err"' : "") + ">" +
-      keys.map(k => "<td>" + esc(k === "message" ? String(row[k] ?? "").slice(0, 400) : row[k]) + "</td>").join("") + "</tr>";
-  }
-  html += "</table>" + (rows.length > 200 ? '<p class="muted">仅渲染前 200 行，完整数据以对话为准。</p>' : "") + "</div>";
-  return html;
-}
-export function renderAlerts(result) {
-  const outer = result.structuredContent ?? result.data ?? {};
-  const data = (outer.data && typeof outer.data === "object" && !Array.isArray(outer.data)) ? outer.data : outer;
-  const alerts = Array.isArray(data.alerts) ? data.alerts : Array.isArray(data.records) ? data.records : [];
-  if (!alerts.length) return '<div class="panel"><span class="chip ok">当前无告警</span> 空结果不代表没有历史告警。</div>';
-  const isRecords = Array.isArray(data.records);
-  let html = '<div class="panel"><span class="chip">' + alerts.length + " 条" + (isRecords ? "历史记录" : "实时告警") + "</span></div>";
-  for (const a of alerts.slice(0, 60)) {
-    const labels = a.labels ? Object.entries(a.labels).slice(0, 6).map(([k, v]) => '<span class="chip">' + esc(k) + "=" + esc(v) + "</span>").join("") : "";
-    const traceBtn = a.traceId ? ' <button class="ask-trace" data-trace="' + esc(a.traceId) + '" data-name="' + esc(a.alertName || a.alertname || "") + '">追问此 traceId</button>' : "";
-    html += '<div class="alert-item"><div class="name">' + esc(a.alertName || a.alertname || "?") +
-      ' <span class="chip ' + (String(a.status || a.state || "") === "resolved" ? "ok" : "warn") + '">' + esc(a.status || a.state || "") + "</span>" +
-      (a.level ? '<span class="chip">L' + esc(a.level) + "</span>" : "") + "</div>" +
-      '<div class="desc">' + esc(a.message || a.description || "") + "</div>" +
-      '<div class="when">' + esc(a.startTime || a.alertTime || "") + (a.endTime ? " → " + esc(a.endTime) : "") +
-      (a.appCode ? " · " + esc(a.appCode) : "") + (a.envCode ? " · " + esc(a.envCode) : "") + "</div>" +
-      (labels ? "<div>" + labels + "</div>" : "") + traceBtn + "</div>";
-  }
-  return html;
-}
-export function renderGeneric(result) {
-  const data = result.structuredContent ?? result.data ?? {};
-  if (result.isError || data.error) return renderError((data.error && data.error.message) || extractText(result));
-  const scalars = Object.entries(data).filter(([, v]) => v == null || ["string", "number", "boolean"].includes(typeof v)).slice(0, 12);
-  const counts = Object.entries(data).filter(([, v]) => Array.isArray(v));
-  let html = '<div class="panel">';
-  for (const [k, v] of scalars) html += '<div><span class="muted">' + esc(k) + ":</span> " + esc(v) + "</div>";
-  for (const [k, v] of counts.slice(0, 4)) html += '<div><span class="muted">' + esc(k) + ":</span> " + v.length + " 条</div>";
-  html += "</div><details class='panel'><summary class='muted' style='cursor:pointer'>完整数据</summary><div class='generic'>" + esc(JSON.stringify(data, null, 1).slice(0, 20000)) + "</div></details>";
-  return html;
-}
-function extractText(result) {
-  const block = (result.content || []).find(item => item.type === "text");
-  return block ? block.text.slice(0, 300) : "未知错误";
-}
-export function renderResult(result) {
-  const data = result.structuredContent ?? result.data ?? {};
-  if (result.isError) return renderError(extractText(result));
-  const inner = (data.data && typeof data.data === "object" && !Array.isArray(data.data)) ? data.data : data;
-  if (data.trace || data.summary || inner.trace || inner.summary) return renderTrace(result);
-  if (Array.isArray(inner.logs)) return renderLogs(result);
-  if (Array.isArray(inner.alerts) || Array.isArray(inner.records)) return renderAlerts(result);
-  return renderGeneric(result);
 }
 
 /* ---- page actions ---------------------------------------------------- */
@@ -243,7 +238,7 @@ async function refreshAlerts() {
   report("读取监控集群…");
   try {
     const clusters = await request("tools/call", { name: "matrix_monitor_clusters", arguments: { target: { profile } } });
-    const list = clusters.structuredContent?.clusters || [];
+    const list = clusters.structuredContent?.clusters || clusters.structuredContent?.data?.clusters || [];
     if (!list.length) throw new Error("该医院没有已接入的监控集群。");
     const result = await request("tools/call", { name: "matrix_monitor_current_alerts", arguments: { target: { profile }, clusterId: list[0].clusterId ?? list[0].id } });
     $("#alert-body").innerHTML = renderResult(result);
@@ -314,7 +309,7 @@ if (window.parent === window) {
     hostContext(result.hostContext ?? {});
     send({ method: "ui/notifications/initialized", params: {} });
     if (mode === "console") {
-      const profiles = JSON.parse("__PROFILES_JSON__");
+      const profiles = JSON.parse(__PROFILES_JSON__);
       const options = profiles.map(p => '<option value="' + esc(p.profile) + '">' + esc(p.label) + "</option>").join("");
       for (const sel of ["#alert-profile", "#trace-profile", "#inv-profile"]) { const el = $(sel); if (el) el.innerHTML = options; }
       if (ready) void refreshAlerts();
@@ -325,10 +320,13 @@ if (window.parent === window) {
   }).catch(error => { if (!closed) report(error.message, true); });
 }
 `;
-}
 
-function page(profiles) {
-  return pageScript("console").replace('"__PROFILES_JSON__"', JSON.stringify(profiles ?? []).replaceAll("</", "<\\/"));
+const renderersSource = [escapeHtml, esc, fmtMs, unwrapEnvelope, extractText, renderError,
+  renderTraceTree, renderTrace, renderLogs, renderAlerts, renderGeneric, renderResult]
+  .map(fn => fn.toString().replace(/^export /, '')).join("\n");
+
+function inject(shell, script) {
+  return shell.replace("/* APP_SCRIPT */", () => script.replaceAll("</script", "<\\/script"));
 }
 
 const consoleShell = `<!doctype html>
@@ -387,6 +385,7 @@ document.addEventListener("keydown", event => {
   if (event.key !== "Enter") return;
   if (event.target.id === "trace-input") void queryTrace();
 });
+/* RENDERERS */
 /* APP_SCRIPT */
 </script>
 </body>
@@ -403,18 +402,19 @@ const cardShell = `<!doctype html>
 <body>
 <main><div id="content"><div class="panel muted">等待查询结果…</div></div></main>
 <script>
-document.addEventListener("click", () => {});
+/* RENDERERS */
 /* APP_SCRIPT */
 </script>
 </body>
 </html>`;
 
-const inject = (shell, script) => shell.replace("/* APP_SCRIPT */", () => script.replaceAll("</script", "<\\/script"));
-
 export function getCardHtml() {
-  return inject(cardShell, pageScript("card"));
+  return inject(cardShell.replace("/* RENDERERS */", () => renderersSource), pageScript.replace("__MODE__", '"card"'));
 }
 
 export function getConsoleHtml(profiles) {
-  return inject(consoleShell, page(profiles));
+  const script = pageScript
+    .replace("__MODE__", '"console"')
+    .replace("__PROFILES_JSON__", JSON.stringify(profiles ?? []).replaceAll("</", "<\\/"));
+  return inject(consoleShell.replace("/* RENDERERS */", () => renderersSource), script);
 }
