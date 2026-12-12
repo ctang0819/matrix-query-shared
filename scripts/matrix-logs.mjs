@@ -92,15 +92,25 @@ function refinementFor(rows, filters, nextWindows) {
 
 export async function queryLogs(client, args, options = {}) {
   const request = buildLogRequest(args, Date.now(), options);
-  const data = await logApi(client, 'query', request);
+  const detail = args.detail ?? 'summary';
+  const offset = args.offset ?? 0;
+  // The backend `size` cap is 1000 and there is no server-side offset, so rows
+  // past 1000 in one window are unreachable; fail fast instead of returning a
+  // silent empty page after following this tool's own offset continuation.
+  if (offset >= 1000) {
+    throw new MatrixQueryError('单时间窗日志最多取回前 1000 条（后端 size 上限）。请缩小时间窗，或加 appCode/podName/关键词 过滤后重新查询。', { code: 'LOG_OFFSET_BEYOND_CAP' });
+  }
+  const limit = args.limit ?? (detail === 'full' ? 50 : 10);
+  // The backend honors `size` (verified live) but has no server-side offset,
+  // so fetch exactly the rows this page needs. Backends that ignore `size`
+  // (SLS environments) still work through the local slice below.
+  const fetchSize = Math.min(offset + limit, 1000);
+  const data = await logApi(client, 'query', { ...request, size: fetchSize });
   if (Array.isArray(data?.logs) && data.logs.length === 0 && typeof options.shellFallback === 'function') {
     const fallback = await options.shellFallback({ client, args, request });
     if (fallback?.logs?.length) return { ...fallback, indexResult: { target: { envCode: request.envCode, indexMode: request.indexMode }, total: data.total ?? 0 } };
   }
   if (!Array.isArray(data?.logs)) throw new MatrixQueryError('日志接口未返回 logs 数组。', { code: 'INVALID_LOG_RESPONSE' });
-  const detail = args.detail ?? 'summary';
-  const offset = args.offset ?? 0;
-  const limit = args.limit ?? (detail === 'full' ? 50 : 10);
   const page = data.logs.slice(offset, offset + limit);
   const logs = page.map(row => {
     if (detail === 'full') return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, cleanHighlight(value)]));
@@ -123,19 +133,25 @@ export async function queryLogs(client, args, options = {}) {
   const {envCode, indexMode, startTime, endTime} = request;
   const filters = Object.fromEntries(['appCode', 'podName', 'traceId', 'message'].filter(key => args[key]).map(key => [key, args[key]]));
   const timeRange = {startTime, endTime, timezone: 'Asia/Shanghai'};
-  const nextOffset = hasMore ? offset + logs.length : null;
   const total = data.total ?? null;
   const reportedTotal = total !== null && total !== '' && Number.isSafeInteger(Number(total)) && Number(total) >= 0 ? Number(total) : null;
   const backendHasMore = reportedTotal === null || reportedTotal < data.logs.length
     ? null : reportedTotal > data.logs.length;
+  // The backend honors `size`: reaching the requested fetch size with a larger
+  // total means this runtime capped the page, so the continuation is offset
+  // pagination rather than a narrower window. A short or oversized batch means
+  // the backend caps or ignores `size` and keeps the old window-split advice.
+  const serverCapped = backendHasMore === true && data.logs.length === fetchSize && offset < fetchSize;
   // Overlap the midpoint by one second because the backend's end-boundary
   // inclusion rule has not been verified. Keep each window's coverage separate.
   const start = Number(startTime), end = Number(endTime);
   const midpoint = Math.floor((start + end) / 2);
-  const nextWindows = backendHasMore === true && end - start >= 4 ? [
+  const nextWindows = backendHasMore === true && !serverCapped && end - start >= 4 ? [
     {startTime, endTime: String(midpoint + 1)},
     {startTime: String(midpoint), endTime},
   ] : [];
+  const moreRows = (hasMore || serverCapped) && logs.length > 0;
+  const nextOffset = moreRows ? offset + logs.length : null;
   const traceIds = new Set(logs.map(row => typeof row.traceId === 'string' ? row.traceId.trim() : '')
     .filter(usableTraceId));
   const nextActions = [];
@@ -143,7 +159,7 @@ export async function queryLogs(client, args, options = {}) {
     for (const traceId of [...traceIds].slice(0, 3)) {
       nextActions.push({tool: `${options.toolPrefix}_matrix_trace`, arguments: {envCode, traceId}});
     }
-    if (hasMore) {
+    if ((hasMore || serverCapped) && nextOffset !== null && nextOffset < 1000) {
       nextActions.push({tool: `${options.toolPrefix}_matrix_logs`, arguments: {envCode, indexMode, startTime, endTime, ...filters, detail, limit, offset: nextOffset}});
     }
   }
@@ -157,18 +173,20 @@ export async function queryLogs(client, args, options = {}) {
     } : {}),
     coverage: {
       complete: backendHasMore === false && !hasMore && offset === 0,
-      pagination: 'backend-batch-slice',
+      pagination: serverCapped ? 'request-capped' : 'backend-batch-slice',
       backendHasMore,
       backendTotal: reportedTotal,
       backendReturned: data.logs.length,
-      requested: {startTime, endTime, timezone: 'Asia/Shanghai'},
+      requested: {startTime, endTime, timezone: 'Asia/Shanghai', fetchSize},
       returned: {offset, limit: logs.length},
       ...(backendHasMore === true ? {
-        reason: 'backend_more_rows', refinement: refinementFor(data.logs, filters, nextWindows),
+        reason: serverCapped ? 'request_capped' : 'backend_more_rows',
+        refinement: refinementFor(data.logs, filters, nextWindows),
       } : {}),
       ...(nextWindows.length ? {nextWindows, windowOverlapSeconds: 1} : {}),
       ...(backendHasMore === null ? {reason: 'backend_total_unknown'} : {}),
-      ...(backendHasMore === true ? {note: nextWindows.length
+      ...(serverCapped ? {note: '本次按请求条数截取（size=offset+limit，单窗上限 1000 条）。需要更多日志时提高 limit 或用 offset 续页，也可以按线索收窄查询。'} : {}),
+      ...(backendHasMore === true && !serverCapped ? {note: nextWindows.length
         ? '后端只返回部分日志。按故障线索加筛选条件，或查询更小的时间窗。'
         : '后端只返回部分日志，时间窗已无法继续安全拆分。按故障线索收窄查询。'} : {}),
       ...(backendHasMore === null ? {note: '后端返回的总数缺失或不一致，查询覆盖范围未知。'} : {}),
@@ -177,8 +195,76 @@ export async function queryLogs(client, args, options = {}) {
   };
 }
 
-export function registerScopedLogTools(server, { z, makeClient, toolResult, errorResult, toolPrefix, label, scope }) {
-  const target = {
+// Verified against the live backend: the raw-DSL path ignores the body's
+// startTime/endTime, `@timestamp` ranges take epoch milliseconds, and text
+// fields only aggregate through their `.keyword` subfield.
+const LOG_STATS_FIELDS = { appCode: 'appCode.keyword', podName: 'podName.keyword', level: 'level.keyword' };
+
+export function logStatsSchema(z, target = {}) {
+  return {
+    ...target, indexMode: z.string().min(1).default('error_log'),
+    startTime: z.union([z.string(), z.number()]).optional().describe('与 endTime 一起提供；Unix秒/毫秒、ISO 或北京时间 YYYY-MM-DD HH:mm:ss'),
+    endTime: z.union([z.string(), z.number()]).optional(),
+    lastMinutes: z.number().int().min(1).max(43200).default(30),
+    groupBy: z.enum(Object.keys(LOG_STATS_FIELDS)).default('appCode').describe('terms 聚合维度'),
+    message: z.string().optional().describe('全文关键词，可选'),
+    appCode: z.string().optional(), podName: z.string().optional(), traceId: z.string().optional(),
+    intervalSeconds: z.number().int().min(60).max(86400).optional().describe('时间直方图步长，默认按窗口自动取，60 的倍数'),
+    size: z.number().int().min(1).max(20).default(10).describe('terms 分组 Top N'),
+  };
+}
+
+export async function queryLogStats(client, args, options = {}) {
+  if (args.groupBy !== undefined && !LOG_STATS_FIELDS[args.groupBy]) {
+    throw new MatrixQueryError(`groupBy 仅支持 ${Object.keys(LOG_STATS_FIELDS).join('、')}。`, { code: 'INVALID_ARGUMENT' });
+  }
+  const request = buildLogRequest(args, Date.now(), options);
+  const startMs = Number(request.startTime) * 1000;
+  const endMs = Number(request.endTime) * 1000;
+  const windowSeconds = Math.max(1, Math.floor((endMs - startMs) / 1000));
+  const intervalSeconds = args.intervalSeconds ?? Math.max(60, Math.ceil(windowSeconds / 120 / 60) * 60);
+  const termFilters = [];
+  for (const key of ['appCode', 'podName', 'traceId', 'envCode']) {
+    const value = key === 'envCode' ? request.envCode : args[key];
+    if (value) termFilters.push({ term: { [`${key}.keyword`]: value } });
+  }
+  const query = { bool: { filter: [{ range: { '@timestamp': { gte: startMs, lte: endMs } } }, ...termFilters] } };
+  if (args.message) query.bool.filter.push({ match: { message: args.message } });
+  const dsl = {
+    size: 0, track_total_hits: true, query,
+    aggs: {
+      group: { terms: { field: LOG_STATS_FIELDS[args.groupBy ?? 'appCode'], size: args.size ?? 10 } },
+      timeline: { date_histogram: { field: '@timestamp', fixed_interval: `${intervalSeconds}s` } },
+    },
+  };
+  const data = await logApi(client, 'searchEsByBodyString', { ...request, searchBodyString: JSON.stringify(dsl) });
+  let raw = data;
+  if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch { raw = null; } }
+  if (!raw || typeof raw !== 'object' || !raw.hits) throw new MatrixQueryError('日志聚合接口未返回 ES 结果。', { code: 'INVALID_LOG_RESPONSE' });
+  const total = typeof raw.hits.total === 'number' ? raw.hits.total : raw.hits.total?.value ?? null;
+  const bucketsOf = key => (raw.aggregations?.[key]?.buckets ?? []).map(bucket => ({
+    value: typeof bucket.key === 'number' ? bucket.key : String(bucket.key),
+    count: bucket.doc_count ?? 0,
+  }));
+  const groups = bucketsOf('group');
+  const histogram = bucketsOf('timeline');
+  const filters = Object.fromEntries(['appCode', 'podName', 'traceId', 'message', 'groupBy'].filter(key => args[key]).map(key => [key, args[key]]));
+  const { envCode, indexMode, startTime, endTime } = request;
+  return {
+    target: { envCode, ...(options.clusterLabels?.[envCode] ? {cluster: options.clusterLabels[envCode]} : {}), indexMode },
+    timeRange: { startTime, endTime, timezone: 'Asia/Shanghai' },
+    filters, intervalSeconds, total,
+    groups: { field: args.groupBy ?? 'appCode', buckets: groups },
+    histogram: { field: '@timestamp', buckets: histogram },
+    coverage: {
+      complete: true,
+      note: '服务端 ES 聚合，一次请求返回分组计数与时间直方图，不拉取日志行。仅 EFK 日志环境支持；SLS 环境会返回后端错误。直方图只含非空桶。',
+      ...(raw._shards?.failed ? { shardFailures: raw._shards.failed } : {}),
+    },
+  };
+}
+
+export function registerScopedLogTools(server, { z, makeClient, toolResult, errorResult, toolPrefix, label, scope }) {  const target = {
     ...(scope.clusters && Object.keys(scope.clusters).length ? { cluster: z.enum(Object.keys(scope.clusters)).optional() } : {}),
     envCode: z.string().optional(),
   };
@@ -198,4 +284,7 @@ export function registerScopedLogTools(server, { z, makeClient, toolResult, erro
     startTime: z.union([z.string(), z.number()]).optional(), endTime: z.union([z.string(), z.number()]).optional(),
     lastMinutes: z.number().int().min(1).max(43200).default(5), ...logOutputSchema(z),
   }, (client, args) => queryLogs(client, args, { ...scope, toolPrefix }));
+  register('log_stats', `服务端聚合${label}日志：按维度分组计数并输出时间直方图，不返回日志行；适合先看错误分布再决定拉哪些日志。`, {
+    ...logStatsSchema(z, target),
+  }, (client, args) => queryLogStats(client, args, { ...scope, toolPrefix }));
 }

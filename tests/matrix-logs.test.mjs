@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildLogRequest, resolveLogEnv, queryLogs} from '../scripts/matrix-logs.mjs';
+import {buildLogRequest, resolveLogEnv, queryLogs, queryLogStats} from '../scripts/matrix-logs.mjs';
 
 test('cluster routing rejects conflicts and normalizes UI whitespace', () => {
   assert.equal(resolveLogEnv({cluster:'B'}), 'yhyy-clusterb');
@@ -84,4 +84,86 @@ test('backend total below its returned batch is coverage unknown', async () => {
   assert.equal(result.coverage.backendHasMore,null);
   assert.equal(result.coverage.complete,false);
   assert.equal(result.coverage.reason,'backend_total_unknown');
+});
+
+test('fetch size is pushed down and a full page with a larger total continues by offset', async () => {
+  let request;
+  const c = {apiPrefix:'/v1', request:async(path, options) => {
+    request = JSON.parse(options.body);
+    return {ok:true, json:{success:true, data:{total:500, logs:Array.from({length:10},(_,i)=>({message:'m'+i}))}}};
+  }};
+  const r = await queryLogs(c, {startTime:100, endTime:110, limit:10}, {toolPrefix:'yh'});
+  assert.equal(request.size, 10);
+  assert.equal(r.backendReturned, 10);
+  assert.equal(r.coverage.pagination, 'request-capped');
+  assert.equal(r.coverage.reason, 'request_capped');
+  assert.equal(r.coverage.nextWindows, undefined);
+  assert.equal(r.coverage.requested.fetchSize, 10);
+  assert.equal(r.nextOffset, 10);
+  assert.deepEqual(r.nextActions.at(-1), {tool:'yh_matrix_logs', arguments:{envCode:'yhyy', indexMode:'error_log', startTime:'100', endTime:'110', detail:'summary', limit:10, offset:10}});
+});
+
+test('offset pagination fetches offset+limit rows and slices the page', async () => {
+  let request;
+  const c = {apiPrefix:'/v1', request:async(path, options) => {
+    request = JSON.parse(options.body);
+    return {ok:true, json:{success:true, data:{total:500, logs:Array.from({length:20},(_,i)=>({message:'m'+i}))}}};
+  }};
+  const r = await queryLogs(c, {startTime:100, endTime:110, limit:10, offset:10});
+  assert.equal(request.size, 20);
+  assert.equal(r.logs[0].message, 'm10');
+  assert.equal(r.returned, 10);
+  assert.equal(r.coverage.pagination, 'request-capped');
+});
+
+test('fetch size is capped at 1000 rows', async () => {
+  let request;
+  const c = {apiPrefix:'/v1', request:async(path, options) => {
+    request = JSON.parse(options.body);
+    return {ok:true, json:{success:true, data:{total:5000, logs:Array.from({length:1000},()=>({message:'m'}))}}};
+  }};
+  await queryLogs(c, {startTime:100, endTime:110, limit:200, offset:900});
+  assert.equal(request.size, 1000);
+});
+
+test('offset at the backend cap fails fast instead of returning a silent empty page', async () => {
+  const c = {apiPrefix:'/v1', request:async() => { throw new Error('must not reach the backend'); }};
+  await assert.rejects(queryLogs(c, {startTime:100, endTime:110, limit:10, offset:1000}), { code: 'LOG_OFFSET_BEYOND_CAP' });
+});
+
+test('offset continuation stops before the backend cap', async () => {
+  const c = {apiPrefix:'/v1', request:async() => ({ok:true, json:{success:true, data:{total:5000, logs:Array.from({length:1000},()=>({message:'m'}))}}})};
+  const r = await queryLogs(c, {startTime:100, endTime:110, limit:10, offset:995});
+  assert.equal(r.returned, 5);
+  assert.equal(r.nextOffset, 1000);
+  assert.ok(!r.nextActions?.some(action => action.tool === 'yh_matrix_logs' && 'offset' in action.arguments));
+});
+
+
+test('log stats build the verified ES DSL and parse the stringified response', async () => {
+  let request;
+  const esResponse = { took: 55, hits: { total: { value: 836933 } }, aggregations: {
+    group: { buckets: [{ key: 'hbos-mc', doc_count: 49436585 }, { key: 'hbos-dtc', doc_count: 157723 }] },
+    timeline: { buckets: [{ key: 1797072000000, doc_count: 1000 }, { key: 1797072300000, doc_count: 800 }] },
+  }, _shards: { failed: 0 } };
+  const c = { apiPrefix: '/v1', request: async (path, options) => {
+    request = { path, body: JSON.parse(options.body) };
+    return { ok: true, json: { success: true, data: JSON.stringify(esResponse) } };
+  } };
+  const r = await queryLogStats(c, { lastMinutes: 30, groupBy: 'appCode', appCode: 'hbos-mc', message: 'TimeoutException', intervalSeconds: 300 }, { clusterLabels: { yhyy: 'A' } });
+  assert.equal(request.path, '/v1/logManage/logSearch/searchEsByBodyString');
+  const dsl = JSON.parse(request.body.searchBodyString);
+  assert.equal(dsl.size, 0);
+  assert.equal(dsl.query.bool.filter[0].range['@timestamp'].lte - dsl.query.bool.filter[0].range['@timestamp'].gte, 1800000);
+  assert.deepEqual(dsl.query.bool.filter[1], { term: { 'appCode.keyword': 'hbos-mc' } });
+  assert.deepEqual(dsl.query.bool.filter.find(f => f.match), { match: { message: 'TimeoutException' } });
+  assert.ok(dsl.query.bool.filter.some(f => f.term && f.term['envCode.keyword'] === 'yhyy'));
+  assert.equal(dsl.aggs.group.terms.field, 'appCode.keyword');
+  assert.equal(dsl.aggs.timeline.date_histogram.fixed_interval, '300s');
+  assert.equal(r.total, 836933);
+  assert.deepEqual(r.groups.buckets[0], { value: 'hbos-mc', count: 49436585 });
+  assert.equal(r.histogram.buckets[0].value, 1797072000000);
+  assert.equal(r.target.cluster, 'A');
+  assert.equal(r.coverage.complete, true);
+  await assert.rejects(queryLogStats(c, { lastMinutes: 30, groupBy: 'nope' }));
 });
