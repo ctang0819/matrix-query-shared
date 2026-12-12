@@ -6,12 +6,13 @@ import { defaultCacheDir, getProfile, readSettings, saveProfiles } from "./profi
 import { createAuthenticatedClient } from "./matrix-session-cache.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { bindings, cacheInventory, effectiveProfile, fixedTargets, pluginInventory } from "./config-ui-inventory.mjs";
+import { bindings, cacheInventory, effectiveProfile, fixedTargets, mergeWizardSlots, normalizeProfile, pluginInventory, WIZARD_PRESETS } from "./config-ui-inventory.mjs";
 const exec = promisify(execFile);
 const refreshing = new Set();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PAGE = path.join(ROOT, "ui", "config.html");
+const WIZARD_PAGE = path.join(ROOT, "ui", "wizard.html");
 const MAX_BODY = 1024 * 1024;
 
 function allowedRequest(request) {
@@ -53,6 +54,74 @@ const server = createServer(async (request, response) => {
   if (!allowedRequest(request)) return send(response, 403, JSON.stringify({ error: "Local access only." }));
   const url = new URL(request.url || "/", "http://127.0.0.1");
   if (request.method === "GET" && url.pathname === "/") return send(response, 200, await readFile(PAGE), "text/html; charset=utf-8");
+  if (request.method === "GET" && url.pathname === "/wizard") return send(response, 200, await readFile(WIZARD_PAGE), "text/html; charset=utf-8");
+  if (request.method === "GET" && url.pathname === "/api/wizard/state") {
+    const { profiles, slots } = await readSettings();
+    const bound = bindings(slots);
+    return send(response, 200, JSON.stringify({
+      // profileId is the slot binding (yh may be stored as connection-1);
+      // saving a preset must update that profile, never create a duplicate.
+      presets: WIZARD_PRESETS.map(preset => {
+        const profileId = bound[preset.id] || preset.id;
+        return { ...preset, profileId, configured: Boolean(profiles[profileId]) };
+      }),
+      configuredIds: Object.keys(profiles),
+      firstRun: Object.keys(profiles).length === 0,
+    }));
+  }
+  if (request.method === "POST" && url.pathname === "/api/wizard/verify") {
+    try {
+      const draft = await readBody(request);
+      // Blank passwords mean "keep the stored one" for already-configured
+      // profiles — both for login and for the proxy, whose secret never
+      // reaches the browser.
+      const previous = (await readSettings()).profiles[String(draft.id || "").trim().toLowerCase()];
+      const merged = {
+        credentials: {
+          username: String(draft.credentials?.username || "").trim(),
+          password: draft.credentials?.password || previous?.credentials?.password || "",
+        },
+        proxy: draft.proxy?.host ? {
+          ...draft.proxy,
+          password: draft.proxy.password || previous?.proxy?.password || "",
+        } : previous?.proxy?.host ? previous.proxy : undefined,
+      };
+      const client = await createAuthenticatedClient({
+        username: merged.credentials.username,
+        password: merged.credentials.password,
+        baseUrl: new URL(draft.baseUrl).origin,
+        proxy: merged.proxy?.host ? merged.proxy : undefined,
+      });
+      if (!client.userInfo) throw new Error("未能验证登录会话。");
+      let environments = [];
+      try { environments = await client.listEnvironments(); } catch {}
+      return send(response, 200, JSON.stringify({
+        ok: true,
+        user: client.userInfo?.name || client.userInfo?.username || "connected",
+        environments,
+      }));
+    } catch (error) {
+      return send(response, 502, JSON.stringify({ ok: false, error: "连接失败。请检查服务地址、代理和登录配置。" }));
+    }
+  }
+  if (request.method === "POST" && url.pathname === "/api/wizard/complete") {
+    try {
+      const body = await readBody(request);
+      const { profiles: previous, slots: previousSlots } = await readSettings();
+      const profiles = { ...previous };
+      const saved = [];
+      for (const item of body.profiles || []) {
+        const id = String(item.id || "").trim().toLowerCase();
+        profiles[id] = normalizeProfile(item, previous[id] || {});
+        saved.push(id);
+      }
+      if (!saved.length) throw new Error("向导未选择任何医院。");
+      await saveProfiles(profiles, { ...previousSlots, ...mergeWizardSlots(previousSlots, profiles) });
+      return send(response, 200, JSON.stringify({ ok: true, saved, total: Object.keys(profiles).length }));
+    } catch (error) {
+      return send(response, 400, JSON.stringify({ error: error.message || "向导保存失败。" }));
+    }
+  }
   if (request.method === "GET" && url.pathname === "/api/config") {
     const { profiles, slots } = await readSettings();
     return send(response, 200, JSON.stringify({ profiles: Object.entries(profiles).map(([id, profile]) => publicProfile(id, profile)), slots: bindings(slots), plugins: await pluginInventory(slots) }));
@@ -70,36 +139,7 @@ const server = createServer(async (request, response) => {
       const profiles = {};
       for (const item of body.profiles || []) {
         const id = String(item.id || "").trim().toLowerCase();
-        if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(id)) throw new Error(`Invalid profile id: ${id}`);
-        const baseUrl = new URL(item.baseUrl);
-        if (!["http:", "https:"].includes(baseUrl.protocol)) throw new Error("Endpoint must use HTTP or HTTPS.");
-        const old = previous[id] || {};
-        profiles[id] = {
-          ...old,
-          name: String(item.name || id).trim() || id,
-          hospital: String(item.hospital || item.name || id).trim() || id,
-          baseUrl: baseUrl.origin,
-          envCode: String(item.envCode || "").trim(),
-          defaultInstanceName: String(item.defaultInstanceName || "").trim(),
-          defaultInstanceId: Number(item.defaultInstanceId || 0) || undefined,
-          defaultDbCode: String(item.defaultDbCode || "").trim(),
-          clusterProperty: String(item.clusterProperty || "mysql").trim() || "mysql",
-          credentials: {
-            username: String(item.credentials?.username || "").trim(),
-            password: item.credentials?.password || old.credentials?.password || "",
-          },
-          proxy: {
-            scheme: String(item.proxy?.scheme || "socks5h").trim(),
-            host: String(item.proxy?.host || "").trim(),
-            port: Number(item.proxy?.port || 0) || undefined,
-            username: String(item.proxy?.username || "").trim(),
-            password: item.proxy?.password || old.proxy?.password || "",
-          },
-          cacheDir: item.cacheDir ? path.resolve(String(item.cacheDir).trim()) : defaultCacheDir(id),
-          sessionTtlHours: Number(item.sessionTtlHours ?? 12),
-          locateInstances: Array.isArray(item.locateInstances) ? item.locateInstances.map(String) : [],
-          aliases: item.aliases || {},
-        };
+        profiles[id] = normalizeProfile(item, previous[id] || {});
       }
       const slots = bindings(previousSlots);
       for (const slot of Object.keys(slots)) {

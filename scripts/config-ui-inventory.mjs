@@ -8,14 +8,84 @@ import path from 'node:path';
 import { HBOS_TEST } from './matrix-hbos-scope.mjs';
 import { FYGS_PRODUCTION_A } from './matrix-fygs-scope.mjs';
 import { TD_SQL, TD_PROXY } from './matrix-td.mjs';
+import { defaultCacheDir } from './profile-store.mjs';
 
 const run = promisify(execFile);
-const definitions = {
+// Install-wizard presets. One entry per hospital the unified runtime knows;
+// baseUrl/envCode are pre-filled from the verified production endpoints so a
+// new user only adds credentials and (when needed) a proxy.
+export const WIZARD_PRESETS = [
+  { id: 'yh', label: '余杭一院', baseUrl: 'http://matrix.hzyhyy.cn', envCode: 'yhyy',
+    features: 'SQL / 日志 / 链路 / MQ / 监控 / XXL-Job / 告警 全量', proxyHint: '内网地址，可能需要代理' },
+  { id: 'hbos', label: 'HBOS 测试', baseUrl: 'http://matrix.cfuture.shop', envCode: 'hbos-test',
+    features: 'SQL / 日志 / 链路 / MQ / 监控 / XXL-Job 全量', proxyHint: '公司内网，通常无需代理' },
+  { id: 'fygs', label: '富阳骨伤', baseUrl: 'http://matrix-fygs.seenew.info:180', envCode: 'fygs-prd',
+    features: 'SQL / 日志 / 链路 / MQ / 监控 / XXL-Job 全量', proxyHint: '可能需要代理' },
+  { id: 'td', label: '同德医院', baseUrl: 'http://matrix-tdyy.cfuture.shop', envCode: 'apps',
+    features: 'SQL / 日志 / 链路 / MQ / 监控 / XXL-Job 全量', proxyHint: '可能需要代理' },
+  { id: 'wz', label: '万载', baseUrl: 'http://matrix-wzyy-prd.cfuture.shop', envCode: 'wzyy-prd',
+    features: 'SQL / 日志 / MQ', proxyHint: '可能需要代理' },
+  { id: 'hnxk', label: '湖南胸科', baseUrl: 'http://matrix-hnxk.cfuture.shop', envCode: 'hnxk',
+    features: 'SQL / 日志 / MQ（消息正文需显式 includeBody）', proxyHint: '可能需要代理' },
+  { id: 'zy', label: '浙一', baseUrl: 'https://release.zy91.com:4443', envCode: 'zy-prd',
+    features: 'SQL / Publish 文件日志（无 MQ / 链路）', proxyHint: '公网地址' },
+];
+
+export const definitions = {
   hnxk: ['湖南胸科', undefined, 'RocketMQ A / B（按 Topic、Key、消息 ID）'], wz: ['万载'], zy: ['浙一'],
   yh: ['余杭一院', 'yhyy / yhyy-clusterb', 'yhyy / yhyy-clusterb', 'yhyy / yhyy-clusterb'],
   hbos: ['HBOS 测试', HBOS_TEST.envCode, HBOS_MQ_INSTANCE, HBOS_TEST.envName], fygs: ['富阳骨伤', 'fygs-prd', 'fygs-prd', 'fygs-prd / fygs-prd-clusterb'],
   td: ['同德医院', 'apps / apps-clusterb', 'middleware / middleware-clusterb / cfdata', 'apps / apps-clusterb'],
 };
+
+export function normalizeProfile(item, old = {}) {
+  const id = String(item.id || "").trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(id)) throw new Error(`Invalid profile id: ${id}`);
+  const baseUrl = new URL(item.baseUrl);
+  if (!["http:", "https:"].includes(baseUrl.protocol)) throw new Error("Endpoint must use HTTP or HTTPS.");
+  return {
+    ...old,
+    name: String(item.name || old.name || id).trim() || id,
+    hospital: String(item.hospital || old.hospital || item.name || id).trim() || id,
+    baseUrl: baseUrl.origin,
+    envCode: String(item.envCode ?? old.envCode ?? "").trim(),
+    defaultInstanceName: String(item.defaultInstanceName ?? old.defaultInstanceName ?? "").trim(),
+    defaultInstanceId: item.defaultInstanceId !== undefined
+      ? (Number(item.defaultInstanceId) || undefined)
+      : old.defaultInstanceId,
+    defaultDbCode: String(item.defaultDbCode ?? old.defaultDbCode ?? "").trim(),
+    clusterProperty: String(item.clusterProperty || old.clusterProperty || "mysql").trim() || "mysql",
+    credentials: {
+      username: String(item.credentials?.username ?? old.credentials?.username ?? "").trim(),
+      password: item.credentials?.password || old.credentials?.password || "",
+    },
+    proxy: {
+      scheme: String(item.proxy?.scheme || old.proxy?.scheme || "socks5h").trim(),
+      host: String(item.proxy?.host ?? old.proxy?.host ?? "").trim(),
+      port: Number(item.proxy?.port ?? old.proxy?.port ?? 0) || undefined,
+      username: String(item.proxy?.username ?? old.proxy?.username ?? "").trim(),
+      password: item.proxy?.password || old.proxy?.password || "",
+    },
+    cacheDir: item.cacheDir ? path.resolve(String(item.cacheDir).trim()) : (old.cacheDir || defaultCacheDir(id)),
+    sessionTtlHours: Number(item.sessionTtlHours ?? old.sessionTtlHours ?? 12),
+    locateInstances: Array.isArray(item.locateInstances) ? item.locateInstances.map(String) : (old.locateInstances || []),
+    aliases: item.aliases || old.aliases || {},
+  };
+}
+
+// Install wizard: slots the user did not configure stay unbound rather than
+// silently borrowing another hospital's connection — an unbound slot fails
+// with a clear error at call time, a cross-bound slot would answer with the
+// wrong hospital's data.
+export function mergeWizardSlots(previousSlots, profiles) {
+  const slots = {};
+  for (const slot of Object.keys(previousSlots)) {
+    if (fixedTargets[slot]) { slots[slot] = slot; continue; }
+    if (profiles[slot]) slots[slot] = slot;
+    else if (previousSlots[slot] && profiles[previousSlots[slot]]) slots[slot] = previousSlots[slot];
+  }
+  return slots;
+}
 export const fixedTargets = { hbos: HBOS_TEST, fygs: FYGS_PRODUCTION_A, td: { ...TD_SQL, proxy: TD_PROXY } };
 export function effectiveProfile(profile) {
   return { ...profile, ...fixedTargets[profile.id] };

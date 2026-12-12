@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matrix Query 安装向导</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; margin: 0; background: #f5f6f8; color: #1f2329; }
+  header { background: #1f2d3d; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header a { color: #9fc3f8; font-size: 13px; text-decoration: none; }
+  main { max-width: 880px; margin: 24px auto; padding: 0 16px; }
+  .card { background: #fff; border: 1px solid #e5e6eb; border-radius: 8px; padding: 20px 24px; margin-bottom: 16px; }
+  .steps { display: flex; gap: 8px; margin-bottom: 20px; }
+  .step { flex: 1; text-align: center; font-size: 12px; color: #86909c; padding: 8px 0; border-bottom: 3px solid #e5e6eb; }
+  .step.active { color: #165dff; border-color: #165dff; font-weight: 600; }
+  .step.done { color: #00b42a; border-color: #00b42a; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  p.hint { color: #4e5969; font-size: 13px; line-height: 1.7; margin: 6px 0; }
+  .preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .preset { border: 1px solid #e5e6eb; border-radius: 8px; padding: 12px 14px; cursor: pointer; position: relative; }
+  .preset.selected { border-color: #165dff; background: #f2f7ff; }
+  .preset.configured::after { content: "已配置"; position: absolute; top: 8px; right: 10px; font-size: 11px; color: #00b42a; }
+  .preset input { margin-right: 6px; }
+  .preset b { font-size: 14px; }
+  .preset .url { display: block; color: #86909c; font-size: 12px; margin-top: 4px; word-break: break-all; }
+  .preset .feat { display: block; color: #4e5969; font-size: 12px; margin-top: 6px; }
+  .form { border: 1px solid #e5e6eb; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
+  .form h3 { margin: 0 0 10px; font-size: 14px; }
+  .row { display: flex; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+  .field { flex: 1; min-width: 180px; }
+  label { display: block; font-size: 12px; color: #4e5969; margin-bottom: 4px; }
+  input { width: 100%; padding: 7px 10px; border: 1px solid #e5e6eb; border-radius: 6px; font-size: 13px; }
+  input:focus { outline: none; border-color: #165dff; }
+  button { padding: 8px 18px; border: none; border-radius: 6px; font-size: 13px; cursor: pointer; background: #e5e6eb; color: #1f2329; }
+  button.primary { background: #165dff; color: #fff; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .verify-result { font-size: 12px; margin-top: 8px; padding: 8px 10px; border-radius: 6px; display: none; }
+  .verify-result.ok { display: block; background: #e8ffea; color: #00b42a; }
+  .verify-result.fail { display: block; background: #ffece8; color: #f53f3f; }
+  .nav { display: flex; justify-content: space-between; margin-top: 20px; }
+  .done-box { text-align: left; }
+  .done-box li { margin: 8px 0; font-size: 13px; color: #4e5969; }
+  code { background: #f2f3f5; padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+  .security-note { background: #f7f8fa; border-left: 3px solid #165dff; padding: 10px 14px; font-size: 12px; color: #4e5969; border-radius: 0 6px 6px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Matrix Query 安装向导</h1>
+  <a href="/">高级配置管理 →</a>
+</header>
+<main>
+  <div class="steps">
+    <div class="step" data-step="1">① 欢迎</div>
+    <div class="step" data-step="2">② 选择医院</div>
+    <div class="step" data-step="3">③ 填写凭据并测试</div>
+    <div class="step" data-step="4">④ 完成</div>
+  </div>
+
+  <section id="step1" class="card">
+    <h2>欢迎使用 Matrix Query</h2>
+    <p class="hint">这是一个本地只读查询工具：连接各医院的 Matrix 平台，用统一入口执行只读 SQL、检索日志、追踪链路、查 MQ 消息和监控状态。整个向导在本机运行，<b>凭据只保存在你自己的电脑上</b>。</p>
+    <p class="hint">开始前请准备：你要使用的医院的 <b>Matrix 账号和密码</b>；如果医院地址需要代理才能访问，准备好代理地址。</p>
+    <div class="security-note">安全说明：所有查询均为只读（SELECT / 日志检索 / 消息查看）；凭据以 0600 权限保存在本机配置文件，不会随查询结果或日志外泄。</div>
+    <div class="nav"><span></span><button class="primary" id="btn-start">开始安装</button></div>
+  </section>
+
+  <section id="step2" class="card" hidden>
+    <h2>选择要启用的医院</h2>
+    <p class="hint">已勾选"已配置"的医院可以重新保存以更新凭据。第一次使用建议先只配一家最常用的。</p>
+    <div class="preset-grid" id="preset-grid"></div>
+    <div class="nav"><button id="btn-back1">上一步</button><button class="primary" id="btn-next2" disabled>下一步</button></div>
+  </section>
+
+  <section id="step3" class="card" hidden>
+    <h2>填写连接信息并测试</h2>
+    <p class="hint">每家医院测试通过（绿色）后才能进入下一步。密码保存后不会回显。</p>
+    <div id="forms"></div>
+    <div class="nav"><button id="btn-back2">上一步</button><button class="primary" id="btn-save" disabled>保存并完成</button></div>
+  </section>
+
+  <section id="step4" class="card done-box" hidden>
+    <h2>✅ 安装完成</h2>
+    <ul>
+      <li>已保存连接：<span id="saved-list"></span></li>
+      <li><b>重启 Qoder / Codex</b> 后插件即可使用新配置。</li>
+      <li>试着问一句：<code>列出 Matrix 可用连接</code> 或 <code>查余杭 hbos-mc 最近十分钟的错误日志</code></li>
+      <li>可选：到 <a href="/">高级配置管理</a> 预热元数据缓存、查看插件状态。</li>
+    </ul>
+    <div class="nav"><span></span><a href="/"><button>打开管理页</button></a></div>
+  </section>
+</main>
+<script>
+const state = { step: 1, presets: [], configuredIds: [], selected: new Set(), results: {} };
+const $ = sel => document.querySelector(sel);
+const html = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function showStep(n) {
+  state.step = n;
+  for (let i = 1; i <= 4; i++) {
+    $(`#step${i}`).hidden = i !== n;
+    const el = document.querySelector(`.step[data-step="${i}"]`);
+    el.className = "step" + (i === n ? " active" : i < n ? " done" : "");
+  }
+}
+
+async function init() {
+  const response = await fetch("/api/wizard/state");
+  const data = await response.json();
+  state.presets = data.presets;
+  state.configuredIds = new Set(data.configuredIds);
+  const configResponse = await fetch("/api/config");
+  state.existing = {};
+  for (const profile of (await configResponse.json()).profiles || []) state.existing[profile.id] = profile;
+  $("#preset-grid").innerHTML = data.presets.map(p => `
+    <label class="preset ${p.configured ? "configured" : ""}" data-id="${p.profileId}">
+      <input type="checkbox" ${p.configured ? "checked" : ""}>
+      <b>${html(p.label)}</b>
+      <span class="url">${html(p.baseUrl)}</span>
+      <span class="feat">${html(p.features)}</span>
+    </label>`).join("");
+  document.querySelectorAll(".preset").forEach(el => {
+    el.querySelector("input").addEventListener("change", () => {
+      el.classList.toggle("selected", el.querySelector("input").checked);
+      state.selected = new Set([...document.querySelectorAll(".preset input:checked")].map(i => i.closest(".preset").dataset.id));
+      $("#btn-next2").disabled = state.selected.size === 0;
+    });
+  });
+  state.selected = new Set([...document.querySelectorAll(".preset input:checked")].map(i => i.closest(".preset").dataset.id));
+  state.selected.forEach(id => document.querySelector(`.preset[data-id="${id}"]`).classList.add("selected"));
+  $("#btn-next2").disabled = state.selected.size === 0;
+  if (data.firstRun) $("#btn-start").textContent = "开始安装";
+  else $("#btn-start").textContent = `已配置 ${data.configuredIds.length} 家，继续配置`;
+}
+
+function renderForms() {
+  $("#forms").innerHTML = state.presets.filter(p => state.selected.has(p.profileId)).map(p => {
+    const old = state.existing[p.profileId] || {};
+    return `
+    <div class="form" data-id="${p.profileId}">
+      <h3>${html(p.label)} <span style="color:#86909c;font-weight:400">（${html(p.proxyHint)}）</span></h3>
+      <div class="row">
+        <div class="field"><label>服务地址</label><input data-k="baseUrl" value="${html(old.baseUrl || p.baseUrl)}"></div>
+        <div class="field" style="max-width:180px"><label>默认环境</label><input data-k="envCode" value="${html(old.envCode || p.envCode)}"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Matrix 账号</label><input data-k="username" value="${html(old.credentials?.username || "")}" autocomplete="off"></div>
+        <div class="field"><label>密码 ${state.existing[p.profileId] ? "（留空保持原密码）" : ""}</label><input data-k="password" type="password" autocomplete="new-password"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>默认实例名（可选）</label><input data-k="defaultInstanceName" value="${html(old.defaultInstanceName || "")}"></div>
+        <div class="field"><label>默认库（可选）</label><input data-k="defaultDbCode" value="${html(old.defaultDbCode || "")}"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>代理地址（可选，如 socks5://127.0.0.1:1080）</label><input data-k="proxyUrl" value="${old.proxy?.host ? html(`${old.proxy.scheme || "socks5h"}://${old.proxy.username ? old.proxy.username + "@" : ""}${old.proxy.host}:${old.proxy.port || 0}`) : ""}" placeholder="留空表示直连"></div>
+        <div class="field" style="flex:0;display:flex;align-items:flex-end"><button class="btn-verify" data-id="${p.profileId}">测试连接</button></div>
+      </div>
+      <div class="verify-result" id="vr-${p.profileId}"></div>
+    </div>`;
+  }).join("");
+  document.querySelectorAll(".btn-verify").forEach(btn => btn.addEventListener("click", () => verify(btn.dataset.id)));
+  updateSave();
+}
+
+function collect(id) {
+  const form = document.querySelector(`.form[data-id="${id}"]`);
+  const value = key => form.querySelector(`[data-k="${key}"]`).value.trim();
+  const preset = state.presets.find(p => p.profileId === id);
+  const old = state.existing[id] || {};
+  const proxyUrl = value("proxyUrl");
+  // Blank proxy on an already-configured profile keeps the stored proxy
+  // (the form cannot re-enter its password anyway).
+  const proxy = proxyUrl ? (() => {
+    const match = proxyUrl.match(/^(https?|socks5h?):\/\/([^:/@]+)(?::([^/@]+))?@?([^:/]+):(\d+)$/);
+    if (!match) throw new Error("代理地址格式应为 scheme://user:pass@host:port 或 scheme://host:port");
+    return { scheme: match[1], host: match[4], port: Number(match[5]), username: match[2] || "", password: match[3] || "" };
+  })() : (old.proxy?.host ? { scheme: old.proxy.scheme || "socks5h", host: old.proxy.host, port: old.proxy.port, username: old.proxy.username || "", password: "" } : {});
+  const existing = state.existing[id];
+  return {
+    id,
+    // For an already-configured hospital the stored name/hospital win; only
+    // new presets contribute their label.
+    ...(existing ? {} : { name: preset.label, hospital: preset.label }),
+    baseUrl: value("baseUrl"), envCode: value("envCode") || preset.envCode,
+    defaultInstanceName: value("defaultInstanceName"),
+    defaultDbCode: value("defaultDbCode"),
+    credentials: { username: value("username"), password: form.querySelector('[data-k="password"]').value },
+    proxy,
+  };
+}
+
+async function verify(id) {
+  const box = $(`#vr-${id}`);
+  box.className = "verify-result";
+  box.textContent = "测试中…";
+  box.style.display = "block";
+  let payload;
+  try { payload = collect(id); } catch (error) {
+    box.className = "verify-result fail"; box.textContent = error.message; state.results[id] = false; updateSave();
+    return;
+  }
+  try {
+    const response = await fetch("/api/wizard/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+    const data = await response.json();
+    if (data.ok) {
+      const envs = (data.environments || []).length;
+      box.className = "verify-result ok";
+      box.textContent = `✅ 连接成功（${data.user}），发现 ${envs} 个环境`;
+      state.results[id] = true;
+    } else { box.className = "verify-result fail"; box.textContent = "❌ " + data.error; state.results[id] = false; }
+  } catch { box.className = "verify-result fail"; box.textContent = "❌ 无法连接配置服务。"; state.results[id] = false; }
+  updateSave();
+}
+
+function updateSave() {
+  $("#btn-save").disabled = !state.selected.size || !([...state.selected].every(id => state.results[id]));
+}
+
+$("#btn-start").addEventListener("click", () => showStep(2));
+$("#btn-back1").addEventListener("click", () => showStep(1));
+$("#btn-next2").addEventListener("click", () => { renderForms(); showStep(3); });
+$("#btn-back2").addEventListener("click", () => showStep(2));
+$("#btn-save").addEventListener("click", async () => {
+  $("#btn-save").disabled = true;
+  $("#btn-save").textContent = "保存中…";
+  try {
+    const profiles = [...state.selected].map(collect);
+    const response = await fetch("/api/wizard/complete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ profiles }) });
+    const data = await response.json();
+    if (!data.ok) throw new Error(data.error || "保存失败");
+    $("#saved-list").textContent = data.saved.join("、");
+    showStep(4);
+  } catch (error) {
+    alert("保存失败：" + error.message);
+    $("#btn-save").disabled = false;
+  }
+  $("#btn-save").textContent = "保存并完成";
+});
+init();
+</script>
+</body>
+</html>
