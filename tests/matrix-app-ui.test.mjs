@@ -6,7 +6,26 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { CARD_RESOURCE_URI, CONSOLE_RESOURCE_URI, getCardHtml, getConsoleHtml } from '../scripts/matrix-app-ui.mjs';
+import { CARD_RESOURCE_URI, CONSOLE_RESOURCE_URI, getCardHtml, getConsoleHtml, renderResult } from '../scripts/matrix-app-ui.mjs';
+
+test('renderers detect payloads wrapped by the unified .data envelope', () => {
+  const alerts = renderResult({structuredContent: {status: 'ok', data: {alerts: [
+    {alertname: 'HighCpu', state: 'firing', level: '3', alertTime: '2026-12-12 10:00:00', description: 'cpu>90%', labels: {appCode: 'hbos-gw'}},
+  ]}, evidence: {}}});
+  assert(alerts.includes('实时告警'), 'alerts wrapper must render the timeline');
+  assert(alerts.includes('HighCpu'));
+  assert(alerts.includes('ask-trace') === false, 'alerts without traceId have no ask button');
+  const records = renderResult({structuredContent: {data: {records: [
+    {alertName: 'SQL异常', status: 'firing', startTime: '2026-12-12 10:00:00', traceId: 'abc.123'},
+  ]}}});
+  assert(records.includes('ask-trace'), 'records with traceId render the ask button');
+  const logs = renderResult({structuredContent: {data: {logs: [{message: 'boom', level: 'ERROR', appCode: 'hbos-mc'}], total: 5, coverage: {hasMore: true}}}});
+  assert(logs.includes('boom') && logs.includes('有更多'), 'logs wrapper must render the table');
+  const trace = renderResult({structuredContent: {traceId: 't.1', found: true, trace: {serviceCode: 'hbos-mc', startTime: 1, endTime: 150, isError: false, children: [
+    {serviceCode: 'db', endpointName: 'SELECT', startTime: 2, endTime: 100, isError: true},
+  ]}}});
+  assert(trace.includes('hbos-mc') && trace.includes('错误'), 'direct trace shape renders the tree');
+});
 
 const entry = fileURLToPath(new URL('../scripts/matrix-unified-server.mjs', import.meta.url));
 const guard = fileURLToPath(new URL('./fixtures/block-network.mjs', import.meta.url));

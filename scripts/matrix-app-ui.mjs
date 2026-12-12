@@ -83,7 +83,7 @@ function hostContext(value) {
   if (["light", "dark"].includes(context.theme)) document.documentElement.dataset.theme = context.theme;
   size();
 }
-function renderError(message) {
+export function renderError(message) {
   return '<div class="panel"><span class="chip err">查询失败</span> ' + escapeHtml(message) + "</div>";
 }
 function escapeHtml(v) { return String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
@@ -98,7 +98,7 @@ function fmtTime(v) {
 }
 
 /* ---- renderers ------------------------------------------------------- */
-function renderTraceTree(node, depth, total, out) {
+export function renderTraceTree(node, depth, total, out) {
   if (!node || depth > 40) return;
   const start = Number(node.startTime) || 0, end = Number(node.endTime) || 0;
   const dur = Math.max(0, end - start);
@@ -113,7 +113,7 @@ function renderTraceTree(node, depth, total, out) {
   for (const child of node.children || []) renderTraceTree(child, depth + 1, total, out);
   out.push("</div>");
 }
-function renderTrace(result) {
+export function renderTrace(result) {
   const data = result.structuredContent || {};
   const parts = [];
   const header = '<div class="panel"><span class="chip">' + esc(data.target?.envCode || "") + (data.target?.cluster ? " / " + esc(data.target.cluster) : "") + "</span>" +
@@ -143,8 +143,10 @@ function renderTrace(result) {
   }
   return header + parts.join("");
 }
-function renderLogs(result) {
-  const data = result.structuredContent || result.data || {};
+export function renderLogs(result) {
+  const outer = result.structuredContent ?? result.data ?? {};
+  // The unified layer nests the payload under .data; read whichever holds it.
+  const data = (outer.data && typeof outer.data === "object" && !Array.isArray(outer.data)) ? outer.data : outer;
   const rows = Array.isArray(data.logs) ? data.logs : [];
   if (!rows.length) return '<div class="panel"><span class="chip">无日志行</span> 检查时间窗、筛选条件或日志库；coverage 说明见对话。</div>';
   const keys = ["timestamp", "@timestamp", "time", "level", "appCode", "podName", "message"].filter(k => rows.some(r => r && r[k] !== undefined));
@@ -161,8 +163,9 @@ function renderLogs(result) {
   html += "</table>" + (rows.length > 200 ? '<p class="muted">仅渲染前 200 行，完整数据以对话为准。</p>' : "") + "</div>";
   return html;
 }
-function renderAlerts(result) {
-  const data = result.structuredContent || result.data || {};
+export function renderAlerts(result) {
+  const outer = result.structuredContent ?? result.data ?? {};
+  const data = (outer.data && typeof outer.data === "object" && !Array.isArray(outer.data)) ? outer.data : outer;
   const alerts = Array.isArray(data.alerts) ? data.alerts : Array.isArray(data.records) ? data.records : [];
   if (!alerts.length) return '<div class="panel"><span class="chip ok">当前无告警</span> 空结果不代表没有历史告警。</div>';
   const isRecords = Array.isArray(data.records);
@@ -180,7 +183,7 @@ function renderAlerts(result) {
   }
   return html;
 }
-function renderGeneric(result) {
+export function renderGeneric(result) {
   const data = result.structuredContent ?? result.data ?? {};
   if (result.isError || data.error) return renderError((data.error && data.error.message) || extractText(result));
   const scalars = Object.entries(data).filter(([, v]) => v == null || ["string", "number", "boolean"].includes(typeof v)).slice(0, 12);
@@ -195,12 +198,13 @@ function extractText(result) {
   const block = (result.content || []).find(item => item.type === "text");
   return block ? block.text.slice(0, 300) : "未知错误";
 }
-function renderResult(result) {
+export function renderResult(result) {
   const data = result.structuredContent ?? result.data ?? {};
   if (result.isError) return renderError(extractText(result));
-  if (data.trace || data.summary?.spanCount != null) return renderTrace(result);
-  if (Array.isArray(data.logs)) return renderLogs(result);
-  if (Array.isArray(data.alerts) || Array.isArray(data.records)) return renderAlerts(result);
+  const inner = (data.data && typeof data.data === "object" && !Array.isArray(data.data)) ? data.data : data;
+  if (data.trace || data.summary || inner.trace || inner.summary) return renderTrace(result);
+  if (Array.isArray(inner.logs)) return renderLogs(result);
+  if (Array.isArray(inner.alerts) || Array.isArray(inner.records)) return renderAlerts(result);
   return renderGeneric(result);
 }
 
