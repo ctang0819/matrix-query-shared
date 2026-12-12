@@ -319,7 +319,7 @@ if (window.parent === window) {
     hostContext(result.hostContext ?? {});
     send({ method: "ui/notifications/initialized", params: {} });
     if (mode === "console") {
-      const profiles = JSON.parse("__PROFILES_JSON__");
+      const profiles = JSON.parse(__PROFILES_JSON__);
       if (Array.isArray(profiles) && profiles.length) bootstrap({structuredContent: {profiles}});
       else report("医院列表为空，请检查 profiles 配置。", true);
       if (ready && bootstrapped) void refreshAlerts();
@@ -425,6 +425,6 @@ export function getCardHtml() {
 export function getConsoleHtml(profiles) {
   const script = pageScript
     .replace("__MODE__", '"console"')
-    .replace("__PROFILES_JSON__", JSON.stringify(profiles ?? []).replaceAll("</", "<\\/"));
+    .replace("__PROFILES_JSON__", () => JSON.stringify(JSON.stringify(profiles ?? [])).replaceAll("</", "<\\/"));
   return inject(consoleShell.replace("/* RENDERERS */", () => renderersSource), script);
 }
