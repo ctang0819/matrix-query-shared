@@ -1,5 +1,5 @@
-import { traceApi } from './matrix-traces.mjs';
-import { logApi, logOutputSchema, queryLogs, resolveLogEnv } from "./matrix-logs.mjs";
+import { traceApi, registerTraceDiscoveryTools } from './matrix-traces.mjs';
+import { logApi, logOutputSchema, logStatsSchema, queryLogStats, queryLogs, resolveLogEnv } from "./matrix-logs.mjs";
 import { MatrixQueryError } from "./matrix-client.mjs";
 import { listCachedInstances } from "./matrix-metadata-cache.mjs";
 
@@ -53,6 +53,11 @@ export function registerFygsLogTools(server, { z, makeClient, toolResult, errorR
     lastMinutes: z.number().int().min(1).max(43200).default(5),
     ...logOutputSchema(z),
   }, (client, args) => queryLogs(client, args, { ...logScope, toolPrefix: 'fygs' }));
+  register('fygs_matrix_log_stats', '服务端聚合富阳日志：按维度分组计数并输出时间直方图，不返回日志行；适合先看错误分布再决定拉哪些日志。', {
+    envCode: z.string().optional().describe('fygs-prd 或 fygs-prd-clusterb'),
+    cluster: z.enum(['A', 'B']).optional().describe('A=fygs-prd，B=fygs-prd-clusterb'),
+    ...logStatsSchema(z),
+  }, (client, args) => queryLogStats(client, args, { ...logScope, toolPrefix: 'fygs' }));
 }
 
 export function scopeFygsClient(client, defaultInstanceName, scope = FYGS_PRODUCTION_A) {
@@ -121,5 +126,14 @@ export function registerFygsTraceTools(server, { z, makeClient, toolResult, erro
       target: { envCode, cluster: envCode === scope.clusters.A ? 'A' : 'B' },
       traceId: args.traceId, found: trace != null, trace,
     };
+  });
+  registerTraceDiscoveryTools(server, {
+    z, register, toolPrefix: 'fygs',
+    resolveEnv: args => resolveLogEnv(args, scope),
+    target: {
+      cluster: z.enum(['A','B']).optional(),
+      envCode: z.enum(['fygs-prd','fygs-prd-clusterb']).optional(),
+    },
+    clusterLabel: envCode => envCode === scope.clusters.A ? 'A' : 'B',
   });
 }

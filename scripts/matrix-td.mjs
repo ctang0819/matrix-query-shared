@@ -1,5 +1,5 @@
-import { traceApi } from './matrix-traces.mjs';
-import { logApi, logOutputSchema, queryLogs, resolveLogEnv } from './matrix-logs.mjs';
+import { traceApi, registerTraceDiscoveryTools } from './matrix-traces.mjs';
+import { logApi, logOutputSchema, logStatsSchema, queryLogStats, queryLogs, resolveLogEnv } from './matrix-logs.mjs';
 import { registerMqTools } from './matrix-mq.mjs';
 
 export const TD_SQL = Object.freeze({
@@ -37,6 +37,9 @@ export function registerTdTools(server, dependencies) {
     startTime: time, endTime: time, lastMinutes: z.number().int().min(1).max(43200).default(5),
     ...logOutputSchema(z),
   }, (client, args) => queryLogs(client, args, { ...appScope, toolPrefix: 'td' }));
+  register('log_stats', '服务端聚合同德日志：按维度分组计数并输出时间直方图，不返回日志行；适合先看错误分布再决定拉哪些日志。', {
+    ...target, ...logStatsSchema(z),
+  }, (client, args) => queryLogStats(client, args, { ...appScope, toolPrefix: 'td' }));
   register('trace_envs', '列出同德链路追踪环境。', {}, async client => ({ envs: (await traceApi(client, 'envs'))?.envs ?? [] }));
   register('trace', '按完整 traceId 查询同德链路详情和调用树。默认 A 集群。', {
     ...target, traceId: z.string().trim().min(1).max(512),
@@ -44,6 +47,12 @@ export function registerTdTools(server, dependencies) {
     const envCode = resolveLogEnv(args, appScope);
     const trace = await traceApi(client, 'info', { envCode, traceID: args.traceId });
     return { target: { envCode, cluster: appScope.clusterLabels[envCode] }, traceId: args.traceId, found: trace != null, trace };
+  });
+  registerTraceDiscoveryTools(server, {
+    z, register, toolPrefix: 'td',
+    resolveEnv: args => resolveLogEnv(args, appScope),
+    target,
+    clusterLabel: envCode => appScope.clusterLabels[envCode],
   });
   registerMqTools(server, { ...dependencies, toolPrefix: 'td', scope: mqScope });
 }
