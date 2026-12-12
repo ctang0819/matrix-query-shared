@@ -217,14 +217,15 @@ function bootstrap(result) {
   const options = profiles.map(p => '<option value="' + esc(p.profile) + '">' + esc(p.label) + "</option>").join("");
   for (const sel of ["#alert-profile", "#trace-profile", "#inv-profile"]) { const el = $(sel); if (el) el.innerHTML = options; }
 }
-async function callTool(name, args) {
+async function callTool(name, args, targetSel = "#content") {
   report("查询中…");
   try {
     const result = await request("tools/call", { name, arguments: args });
-    $("#content").innerHTML = renderResult(result);
+    const target = $(targetSel);
+    if (target) target.innerHTML = renderResult(result);
     report("已更新 " + new Date().toLocaleTimeString("zh-CN", { hour12: false }));
   } catch (error) {
-    if (!closed) { $("#content").innerHTML = renderError(error.message); report(error.message, true); }
+    if (!closed) { const target = $(targetSel); if (target) target.innerHTML = renderError(error.message); report(error.message, true); }
   } finally { size(); }
 }
 document.addEventListener("click", async event => {
@@ -240,7 +241,7 @@ document.addEventListener("click", async event => {
   const tab = event.target.closest(".tab");
   if (tab) {
     document.querySelectorAll(".tab").forEach(el => el.classList.toggle("active", el === tab));
-    document.querySelectorAll("[data-pane]").forEach(el => el.classList.toggle("hidden", el.dataset.pane !== tab.dataset.pane));
+    document.querySelectorAll("section[data-pane]").forEach(el => el.classList.toggle("hidden", el.dataset.pane !== tab.dataset.pane));
     size();
   }
 });
@@ -278,12 +279,12 @@ async function refreshAlerts() {
 async function queryTrace(detail) {
   const traceId = $("#trace-input").value.trim();
   if (!traceId) { report("请输入 traceId。", true); return; }
-  await callTool("matrix_trace", { target: { profile: $("#trace-profile").value }, traceId, detail: detail || "summary" });
+  await callTool("matrix_trace", { target: { profile: $("#trace-profile").value }, traceId, detail: detail || "summary" }, "#trace-body");
 }
 async function runInvestigate() {
   const appCode = $("#inv-app").value.trim();
   if (!appCode) { report("请输入应用编码。", true); return; }
-  await callTool("matrix_investigate", { target: { profile: $("#inv-profile").value }, appCode, keyword: $("#inv-keyword").value.trim() || undefined, lastMinutes: Number($("#inv-minutes").value) || 60 });
+  await callTool("matrix_investigate", { target: { profile: $("#inv-profile").value }, appCode, keyword: $("#inv-keyword").value.trim() || undefined, lastMinutes: Number($("#inv-minutes").value) || 60 }, "#inv-body");
 }
 
 /* ---- host protocol --------------------------------------------------- */
