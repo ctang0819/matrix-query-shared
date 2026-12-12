@@ -91,8 +91,36 @@ const baseTools = [
   describe('investigate', '根据应用、日志关键词、traceId、MQ 或故障时间汇总只读排查证据。默认只查日志、MQ 与 Pod；传 followTraces:true 才额外跟随日志里的 traceId 取 1 条链路摘要。', investigative),
 ];
 
-function buildToolList() {
-  const routes = new Map();
+// Profile-specific tool references inside descriptions (e.g. "须从
+// hbos_matrix_mq_instances 获取") would otherwise turn one identical parameter
+// into N anyOf variants. Normalize the prefix so structurally equal schemas
+// dedupe into a single definition.
+function canonicalizeSchema(schema) {
+  if (Array.isArray(schema)) return schema.map(canonicalizeSchema);
+  if (!schema || typeof schema !== 'object') return schema;
+  if (Array.isArray(schema.anyOf) && schema.anyOf.length > 1) {
+    // A union of same-typed `const` literals is just an enum written the long
+    // way (zod z.union(z.literal(...))); collapse it to one compact variant.
+    const consts = schema.anyOf.map(item => (Object.keys(item).length === 2 && typeof item.const !== 'undefined' ? item : null));
+    if (consts.every(Boolean) && new Set(consts.map(item => item.type)).size === 1) {
+      return {type: consts[0].type, enum: consts.map(item => item.const),
+        ...(schema.description ? {description: schema.description} : {})};
+    }
+  }
+  const out = {};
+  for (const [key, value] of Object.entries(schema)) {
+    out[key] = key === 'description' && typeof value === 'string'
+      ? value.replace(/(^|[^a-z])(?:yh|hbos|fygs|td|wz|hnxk|zy)_matrix_/g, '$1matrix_')
+      : canonicalizeSchema(value);
+  }
+  return out;
+}
+
+// Structural fingerprint that ignores descriptions, so variants differing only
+// in wording merge instead of accumulating as anyOf alternatives.
+const schemaKey = schema => JSON.stringify(schema, (key, value) => key === 'description' ? undefined : value);
+
+function buildToolList() {  const routes = new Map();
   for (const [profile, entries] of Object.entries(routeCatalog)) {
     for (const [name, tool] of entries) {
       // These are unified base tools, not provider-routed operations.
@@ -117,11 +145,17 @@ function buildToolList() {
         if (reserved.has(key) || (mq[name] && ['keyword', 'limit', 'offset', 'topic', 'messageId', 'startMs', 'endMs', 'key'].includes(key))) continue;
         if (!contributors.has(key)) contributors.set(key, new Set());
         contributors.get(key).add(profile);
-        const {default: unused, ...valid} = schema;
+        const {default: unused, ...valid} = canonicalizeSchema(schema);
+        const fingerprint = schemaKey(valid);
         if (!properties[key]) properties[key] = valid;
-        else if (JSON.stringify(properties[key]) !== JSON.stringify(valid)) {
+        else if (schemaKey(properties[key]) === fingerprint) {
+          // Same structure seen twice; keep the variant that carries wording.
+          if (!properties[key].description && valid.description) properties[key] = valid;
+        } else {
           const alternatives = properties[key].anyOf || [properties[key]];
-          if (!alternatives.some(item => JSON.stringify(item) === JSON.stringify(valid))) properties[key] = {anyOf: [...alternatives, valid]};
+          if (!alternatives.some(item => schemaKey(item) === fingerprint)) {
+            properties[key] = {anyOf: [...alternatives, valid]};
+          }
         }
       }
     }

@@ -36,8 +36,10 @@ export async function runXxlJobOperation(client, operation, args = {}) {
   const length = Math.min(args.length ?? 20, 100);
   const start = args.start ?? 0;
   if (operation === 'jobs') {
+    const triggerStatus = args.triggerStatus ?? -1;
+    if (![-1, 0, 1].includes(triggerStatus)) fail('INVALID_ARGUMENT', 'triggerStatus 仅支持 -1=全部、0=停止、1=运行中。');
     const data = await xxlApi(client, 'jobInfo/pageList', {
-      jobGroup: args.jobGroup ?? 0, triggerStatus: args.triggerStatus ?? -1,
+      jobGroup: args.jobGroup ?? 0, triggerStatus,
       jobDesc: args.jobDesc ?? '', executorHandler: args.executorHandler ?? '', author: args.author ?? '',
       start, length,
     }, instanceCode);
@@ -53,7 +55,7 @@ export async function runXxlJobOperation(client, operation, args = {}) {
       addTime: row?.addTime ?? null,
     }), { instanceCode, start, filters: {
       ...(args.jobGroup ? {jobGroup: args.jobGroup} : {}),
-      ...(args.triggerStatus !== undefined && args.triggerStatus !== -1 ? {triggerStatus: args.triggerStatus} : {}),
+      ...(triggerStatus !== -1 ? {triggerStatus} : {}),
       ...(args.executorHandler ? {executorHandler: args.executorHandler} : {}),
       ...(args.jobDesc ? {jobDesc: args.jobDesc} : {}),
     } });
@@ -201,7 +203,7 @@ export function registerXxlJobTools(server, { z, makeClient, toolResult, errorRe
   register('jobs', `分页查询 ${label} 的定时任务定义，可按执行器、描述、状态筛选。`, {
     instanceCode, ...paging,
     jobGroup: z.number().int().optional().describe('执行器分组 ID，可选'),
-    triggerStatus: z.union([z.literal(-1), z.literal(0), z.literal(1)]).default(-1).describe('-1=全部，0=停止，1=运行中'),
+    triggerStatus: z.number().int().default(-1).describe('-1=全部，0=停止，1=运行中'),
     jobDesc: z.string().optional().describe('任务描述模糊匹配'),
     executorHandler: z.string().optional().describe('执行器方法名模糊匹配'),
     author: z.string().optional(),
@@ -209,7 +211,7 @@ export function registerXxlJobTools(server, { z, makeClient, toolResult, errorRe
   register('job_logs', `分页查询 ${label} 的调度日志，可按任务、状态、时间段筛选；排查失败任务从这里开始。`, {
     instanceCode, ...paging,
     jobId: z.number().int().optional().describe('任务 ID，来自 xxljob_jobs'),
-    logStatus: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).default(0).describe('0=全部，1=成功，2=失败，3=运行中'),
+    logStatus: z.number().int().default(0).describe('0=全部，1=成功，2=失败，3=运行中；非法值会被拒绝'),
     filterTime: z.string().optional().describe('"YYYY-MM-DD HH:mm:ss - YYYY-MM-DD HH:mm:ss"，北京时间，可选'),
   }, (client, args) => runXxlJobOperation(client, 'job_logs', args));
   register('log_detail', `读取 ${label} 单次调度的执行器滚动日志（失败任务的报错堆栈在这里）。`, {

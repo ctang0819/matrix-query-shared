@@ -41,44 +41,10 @@
       }
      },
      "taskId": {
-      "anyOf": [
-       {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-        "description": "由 yh_matrix_arthas_start 返回的本地任务 ID"
-       },
-       {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-        "description": "由 hbos_matrix_arthas_start 返回的本地任务 ID"
-       },
-       {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-        "description": "由 fygs_matrix_arthas_start 返回的本地任务 ID"
-       },
-       {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-        "description": "由 td_matrix_arthas_start 返回的本地任务 ID"
-       },
-       {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-        "description": "由 wz_matrix_arthas_start 返回的本地任务 ID"
-       },
-       {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-        "description": "由 hnxk_matrix_arthas_start 返回的本地任务 ID"
-       }
-      ]
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+      "description": "由 matrix_arthas_start 返回的本地任务 ID"
      }
     },
     "required": [
@@ -274,44 +240,10 @@
       }
      },
      "taskId": {
-      "anyOf": [
-       {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-        "description": "由 yh_matrix_arthas_start 返回的本地任务 ID"
-       },
-       {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-        "description": "由 hbos_matrix_arthas_start 返回的本地任务 ID"
-       },
-       {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-        "description": "由 fygs_matrix_arthas_start 返回的本地任务 ID"
-       },
-       {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-        "description": "由 td_matrix_arthas_start 返回的本地任务 ID"
-       },
-       {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-        "description": "由 wz_matrix_arthas_start 返回的本地任务 ID"
-       },
-       {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-        "description": "由 hnxk_matrix_arthas_start 返回的本地任务 ID"
-       }
-      ]
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+      "description": "由 matrix_arthas_start 返回的本地任务 ID"
      }
     },
     "required": [
@@ -1807,17 +1739,9 @@
       }
      },
      "indexMode": {
-      "anyOf": [
-       {
-        "description": "日志库；可先用 yh_matrix_log_stores 发现，例如 app_log/error_log/mq_log",
-        "type": "string",
-        "minLength": 1
-       },
-       {
-        "type": "string",
-        "minLength": 1
-       }
-      ]
+      "description": "日志库；可先用 matrix_log_stores 发现，例如 app_log/error_log/mq_log",
+      "type": "string",
+      "minLength": 1
      },
      "appCode": {
       "type": "string"
@@ -1832,20 +1756,10 @@
       "type": "string"
      },
      "startTime": {
-      "anyOf": [
-       {
-        "description": "与 endTime 一起提供；Unix 秒/毫秒或 ISO 时间，本地 YYYY-MM-DD HH:mm:ss 按北京时间",
-        "type": [
-         "string",
-         "number"
-        ]
-       },
-       {
-        "type": [
-         "string",
-         "number"
-        ]
-       }
+      "description": "与 endTime 一起提供；Unix 秒/毫秒或 ISO 时间，本地 YYYY-MM-DD HH:mm:ss 按北京时间",
+      "type": [
+       "string",
+       "number"
       ]
      },
      "endTime": {
@@ -1855,19 +1769,10 @@
       ]
      },
      "lastMinutes": {
-      "anyOf": [
-       {
-        "description": "未提供起止时间时查询最近多少分钟",
-        "type": "integer",
-        "minimum": 1,
-        "maximum": 43200
-       },
-       {
-        "type": "integer",
-        "minimum": 1,
-        "maximum": 43200
-       }
-      ]
+      "description": "未提供起止时间时查询最近多少分钟",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 43200
      },
      "detail": {
       "description": "默认返回日志摘要。需要完整异常堆栈或原始字段时使用 full。",
@@ -3100,6 +3005,7 @@
       }
      },
      "instanceId": {
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -3109,48 +3015,6 @@
         "type": "integer",
         "exclusiveMinimum": 0,
         "maximum": 9007199254740991
-       },
-       {
-        "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
-       },
-       {
-        "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
-       },
-       {
-        "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
        }
       ]
      },
@@ -3214,6 +3078,7 @@
       }
      },
      "instanceId": {
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -3223,48 +3088,6 @@
         "type": "integer",
         "exclusiveMinimum": 0,
         "maximum": 9007199254740991
-       },
-       {
-        "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
-       },
-       {
-        "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
-       },
-       {
-        "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
        }
       ]
      },
@@ -3331,6 +3154,7 @@
       }
      },
      "instanceId": {
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -3340,48 +3164,6 @@
         "type": "integer",
         "exclusiveMinimum": 0,
         "maximum": 9007199254740991
-       },
-       {
-        "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
-       },
-       {
-        "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
-       },
-       {
-        "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
        }
       ]
      },
@@ -3503,6 +3285,7 @@
       }
      },
      "instanceId": {
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID 仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。",
       "anyOf": [
        {
         "type": "string",
@@ -3512,51 +3295,8 @@
         "type": "integer",
         "exclusiveMinimum": 0,
         "maximum": 9007199254740991
-       },
-       {
-        "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
-       },
-       {
-        "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
-       },
-       {
-        "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
        }
-      ],
-      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+      ]
      },
      "instanceName": {
       "description": "MQ 实例完整名称 仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。",
@@ -3631,6 +3371,7 @@
       }
      },
      "instanceId": {
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID 仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。",
       "anyOf": [
        {
         "type": "string",
@@ -3640,51 +3381,8 @@
         "type": "integer",
         "exclusiveMinimum": 0,
         "maximum": 9007199254740991
-       },
-       {
-        "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
-       },
-       {
-        "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
-       },
-       {
-        "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
        }
-      ],
-      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+      ]
      },
      "instanceName": {
       "description": "MQ 实例完整名称 仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。",
@@ -3801,6 +3499,7 @@
       }
      },
      "instanceId": {
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -3810,48 +3509,6 @@
         "type": "integer",
         "exclusiveMinimum": 0,
         "maximum": 9007199254740991
-       },
-       {
-        "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
-       },
-       {
-        "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
-       },
-       {
-        "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
        }
       ]
      },
@@ -3975,6 +3632,7 @@
       }
      },
      "instanceId": {
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID 仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。",
       "anyOf": [
        {
         "type": "string",
@@ -3984,51 +3642,8 @@
         "type": "integer",
         "exclusiveMinimum": 0,
         "maximum": 9007199254740991
-       },
-       {
-        "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
-       },
-       {
-        "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
-       },
-       {
-        "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
-        "anyOf": [
-         {
-          "type": "string",
-          "minLength": 1
-         },
-         {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-         }
-        ]
        }
-      ],
-      "description": "仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。"
+      ]
      },
      "instanceName": {
       "description": "MQ 实例完整名称 仅 fygs/hbos/td/yh 可用；其他连接会拒绝该参数。",
@@ -5218,25 +4833,14 @@
       "maximum": 9007199254740991
      },
      "logStatus": {
-      "description": "0=全部，1=成功，2=失败，3=运行中",
-      "anyOf": [
-       {
-        "type": "number",
-        "const": 0
-       },
-       {
-        "type": "number",
-        "const": 1
-       },
-       {
-        "type": "number",
-        "const": 2
-       },
-       {
-        "type": "number",
-        "const": 3
-       }
-      ]
+      "type": "number",
+      "enum": [
+       0,
+       1,
+       2,
+       3
+      ],
+      "description": "0=全部，1=成功，2=失败，3=运行中"
      },
      "filterTime": {
       "description": "\"YYYY-MM-DD HH:mm:ss - YYYY-MM-DD HH:mm:ss\"，北京时间，可选",
@@ -5314,21 +4918,13 @@
       "maximum": 9007199254740991
      },
      "triggerStatus": {
-      "description": "-1=全部，0=停止，1=运行中",
-      "anyOf": [
-       {
-        "type": "number",
-        "const": -1
-       },
-       {
-        "type": "number",
-        "const": 0
-       },
-       {
-        "type": "number",
-        "const": 1
-       }
-      ]
+      "type": "number",
+      "enum": [
+       -1,
+       0,
+       1
+      ],
+      "description": "-1=全部，0=停止，1=运行中"
      },
      "jobDesc": {
       "description": "任务描述模糊匹配",
