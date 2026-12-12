@@ -211,7 +211,6 @@ function bootstrap(result) {
   bootstrapped = true;
   const options = profiles.map(p => '<option value="' + esc(p.profile) + '">' + esc(p.label) + "</option>").join("");
   for (const sel of ["#alert-profile", "#trace-profile", "#inv-profile"]) { const el = $(sel); if (el) el.innerHTML = options; }
-  if (ready && mode === "console") void refreshAlerts();
 }
 async function callTool(name, args) {
   report("查询中…");
@@ -242,18 +241,34 @@ document.addEventListener("click", async event => {
 });
 
 /* ---- console --------------------------------------------------------- */
+const clusterCache = new Map();
+let alertBusy = false;
 async function refreshAlerts() {
+  if (alertBusy) return;
   const profile = $("#alert-profile").value;
-  report("读取监控集群…");
+  if (!profile) { report("医院列表尚未就绪。", true); return; }
+  alertBusy = true;
+  const button = $("#alert-refresh");
+  if (button) button.disabled = true;
   try {
-    const clusters = await request("tools/call", { name: "matrix_monitor_clusters", arguments: { target: { profile } } });
-    const list = clusters.structuredContent?.clusters || clusters.structuredContent?.data?.clusters || [];
-    if (!list.length) throw new Error("该医院没有已接入的监控集群。");
-    const result = await request("tools/call", { name: "matrix_monitor_current_alerts", arguments: { target: { profile }, clusterId: list[0].clusterId ?? list[0].id } });
+    let clusterId = clusterCache.get(profile);
+    if (!clusterId) {
+      report("读取监控集群…");
+      const clusters = await request("tools/call", { name: "matrix_monitor_clusters", arguments: { target: { profile } } });
+      const list = clusters.structuredContent?.clusters || clusters.structuredContent?.data?.clusters || [];
+      if (!list.length) throw new Error("该医院没有已接入的监控集群。");
+      clusterId = list[0].clusterId ?? list[0].id;
+      clusterCache.set(profile, clusterId);
+    }
+    const result = await request("tools/call", { name: "matrix_monitor_current_alerts", arguments: { target: { profile }, clusterId } });
     $("#alert-body").innerHTML = renderResult(result);
     report("已更新 " + new Date().toLocaleTimeString("zh-CN", { hour12: false }));
   } catch (error) { $("#alert-body").innerHTML = renderError(error.message); report(error.message, true); }
-  size();
+  finally {
+    alertBusy = false;
+    if (button) button.disabled = false;
+    size();
+  }
 }
 async function queryTrace() {
   const traceId = $("#trace-input").value.trim();
