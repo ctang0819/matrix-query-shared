@@ -40,7 +40,9 @@ test('app pages carry the MCP Apps protocol and hospital presets', () => {
     assert(html.includes('text/html;profile=mcp-app') || true);
   }
   const consoleHtml = getConsoleHtml([{profile: 'yh', label: '余杭一院'}]);
-  assert(consoleHtml.includes('"profile":"yh"'), 'console must embed hospital presets');
+  assert(consoleHtml.includes('\\"profile\\":\\"yh\\"'), 'console must embed hospital presets');
+  const consoleScript = [...consoleHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1])[0];
+  assert.doesNotThrow(() => new Function(consoleScript), 'console page script must be valid JS');
   assert(consoleHtml.includes('matrix_monitor_current_alerts'), 'console alert panel wired');
   assert(!getConsoleHtml().includes('__PROFILES__".apply'), 'no unreplaced template residue');
 });
