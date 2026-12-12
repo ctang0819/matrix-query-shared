@@ -195,7 +195,7 @@ Rules:
 - Session cache identities include endpoint, account, password, proxy, and profile.
   The identity is hashed; no raw credential enters cache keys or diagnostics.
 - A cached session is validated before reuse. In-memory validation lasts
-  `MATRIX_AUTH_VALIDATION_TTL_SECONDS` (default 60, capped at 300); the persisted
+  `MATRIX_AUTH_VALIDATION_TTL_SECONDS` (default 300, capped at 300); the persisted
   session lasts `MATRIX_SESSION_CACHE_TTL_HOURS` (profile value, default 12,
   `0` = no expiry). Expired or invalid sessions log in again.
 - Concurrent authentications for one identity share a single in-flight
@@ -289,6 +289,51 @@ Matrix log results must be interpreted with `total`, `backendReturned`,
 query only within the supplied time range and filters. ZY file-log results
 always report partial coverage because they read bounded tails of recent files.
 
+The backend honors a `size` parameter (verified live) but has no server-side
+offset, so `queryLogs` requests `size = offset + limit` capped at 1000 and
+slices locally only as a fallback for backends that ignore `size` (SLS
+environments). When the backend returned exactly the requested rows and the
+total is larger, coverage reports `pagination: "request-capped"` with
+`reason: "request_capped"`: the continuation is offset pagination or a higher
+`limit`, not a window split. `nextWindows` stays reserved for backends that
+return fewer rows than requested or more than requested (size ignored) —
+that is a backend-side cap, and splitting the time window remains the safe
+way to reach the missing rows. `histograms` come from server-side aggregation
+and are unaffected by `size`.
+
+`log_stats` takes aggregation one step further: it builds a verified ES DSL
+(server-side only — the runtime never forwards caller-supplied DSL) with a
+`@timestamp` epoch-millisecond range, `.keyword` term filters and either a
+terms or date-histogram aggregation, executed through
+`/logSearch/searchEsByBodyString`. One request returns the error
+distribution by `appCode`/`podName`/`level` plus the time histogram instead
+of pulling thousands of log rows. The raw-DSL path ignores the body's
+startTime/endTime, which is why the runtime embeds the range into the DSL
+itself. Only EFK log environments support it; SLS environments surface the
+backend error.
+
+The investigation workflow folds both into its first parallel batch:
+`log_stats` (error distribution over the query window) and, when no precise
+traceId was supplied, `trace_search` (slowest ERROR traces). Both sources are
+skipped on profiles without the route, appear in `plan.steps`, and their
+`nextActions` merge with the log-derived ones; `coverage.errorTraceCandidates`
+reports how many error traces the window holds.
+
+### XXL-Job
+
+`xxljob_instances` lists the XXL-Job console instances configured per hospital;
+jobs, logs and the executor's rolling log are routed by `instanceCode`, not by
+A/B cluster (some hospitals run unrelated instances side by side), so target
+only selects the profile. `xxljob_jobs` pages job definitions with
+executor/description/status filters, `xxljob_job_logs` pages scheduling logs
+(`logStatus` 0=all, 1=success, 2=failed, 3=running) and cleans the HTML out of
+`triggerMsg`, and `xxljob_log_detail` reads the executor's rolling log — the
+admin expects `triggerTime` as epoch milliseconds (verified live), which the
+tool converts from the log row's UTC ISO string. A failed trigger
+(`triggerCode != 200`) has no executor address, so `log_detail` does not apply.
+Only the four read-only endpoints are whitelisted; trigger/start/stop/add/
+remove/update stay out of reach.
+
 ### MQ
 
 MQ tools discover independent MQ instance IDs, topics, groups, subscriptions,
@@ -317,10 +362,49 @@ Trace tools query a complete `traceId` and return a call tree. The unified
 `summary.omitted` for truncation. Node durations can overlap, so
 `observedWindowMs` is a span, not a critical-path total. The unified router
 also reports adapter startup, authentication, provider round trip, Matrix
-request, and result processing timing for logs and traces. Monitoring tools
+request, and result processing timing for logs and traces.
+
+Two discovery tools cover the case where no traceId is known yet.
+`trace_search` queries `/tracing/search` by time window (Beijing
+`YYYY-MM-DD HH:mm:ss`, at most 24 hours; `lastMinutes` defaults to 15), trace
+state, SkyWalking service id, or endpoint name, ordered slowest-first by
+default, and normalizes each row to `{traceId, startMs, durationMs, isError,
+endpointNames}`; `nextActions` proposes the `trace` call for the first
+result. `trace_rank` queries the pre-aggregated `/tracing/analyzeRankList`
+(slowest-calls ranking with score, complexity and percentile expansion) for a
+date that defaults to yesterday Beijing; rows are filtered server-side by
+`serviceCode`/`endpoint` substring. The ranking is written by a backend daily
+analysis task, so an empty result reports `coverage.reason: "rank_empty"`
+naming the task rather than implying the query failed. `trace_apps` lists the
+services active in the time window with their SkyWalking `appId` (the value
+`trace_search` accepts); the backend's keyword parameter returns zero rows
+for every non-empty keyword (verified live), so filtering happens locally
+over the full service list. `trace_endpoints` lists the endpoints (interfaces)
+of one application (`appId` required, from `trace_apps`); the backend caps the
+list at 200 entries, the keyword filter runs locally, and `key`/`name` are the
+exact `endpointName` candidates `trace_search` accepts. The trace discovery
+tools are registered on every
+profile that has trace access (yh, fygs, td, hbos) and support the same A/B
+cluster routing as `trace`. Monitoring tools
 use independent monitoring cluster IDs and can query Pods, Nodes, Namespace,
 Prometheus, Grafana dashboards, Elasticsearch panels, and MySQL panels where
-the hospital exposes them.
+the hospital exposes them. Panel queries resolve the board list with a single
+`pageSize=-1` request cached for 60s per monitoring cluster and fetch the
+Grafana dashboard and datasource list concurrently. `monitor_slow_sql_reports` lists
+the daily inspection reports (`/monitorManage/inspection/list`) with the
+slow-SQL and alert totals recorded at generation time plus the report xlsx
+download URL; the detailed slow-SQL rows live inside that Excel file, which
+the backend's daily job produces. `monitor_current_alerts` snapshots the
+firing alerts of the monitoring cluster (`/alertCenter/currentAlerts/list`,
+FutureDog passthrough with `{alertname, description, alertTime, state,
+labels}` rows and sensitive label keys stripped); an empty snapshot says
+nothing about history. `monitor_alert_records` pages the persisted alert
+history (`/alertrecord/list`, filters appCode/envCode/clusterName/level/
+status/alertType) whose records carry `traceId` for log-rule alerts — the
+direct alert→trace/log hand-off — and proposes the `trace` call as
+`nextActions` when a record has one. Alert records have no `clusterId`
+parameter (they key on `clusterName`/`envCode` strings), so unlike other
+monitor tools this one works without cluster resolution.
 
 ## 7. Pod Access and Arthas
 
@@ -349,6 +433,14 @@ Pod validation has four distinct layers:
 `ARTHAS_UNAVAILABLE` means the Pod terminal was reached but the Arthas API did
 not respond. It does not mean the Pod is down. Tool registration or Pod
 discovery alone is never a successful login proof.
+`pod_events` reads Kubernetes events over REST (`/deployInfo/instance/listPodEvent`
+for a pod name, `listDeploymentEvent` for an app) on every profile that has
+pod tools. Kubernetes keeps events for roughly an hour, so an empty list
+means "no active events now", not "nothing ever happened"; restart counters
+come from `monitor_pods` instead. `pod_log_tail` reads the container's last
+100 lines over REST (`/deployInfo/instance/container/log`), including the
+previous container instance's log — the first thing to check on a CrashLoop
+before opening an Arthas session.
 
 ## 8. Incident Investigation
 
@@ -431,6 +523,16 @@ Successful unified query routes return `target`, `status`, `data`, and an
 results also include evidence, so a timeout or permission failure has timing and
 source metadata. Coverage and `nextActions` are carried inside the relevant
 `data` object when that operation provides them.
+
+Results are transported as `structuredContent` with an empty `content` array
+(plus the `archiveCallId` text block on recorded operations). The full JSON is
+not duplicated into `content[].text`: Qoder synthesizes a text block from
+`structuredContent` when it is missing, and Codex serializes
+`structuredContent` for the model when it is present (both verified against
+the shipping clients), so the duplicate only doubled every payload on the
+wire. The child provider keeps a short human-readable summary as its text
+block; the unified router reads `structuredContent` and never parses child
+text except as a last-resort fallback.
 
 The shared investigation workflow emits `data.plan` to make query selection explicit.
 It starts a direct trace lookup immediately when a complete `traceId` is known,
@@ -532,7 +634,8 @@ environment is out of scope.
 | `MATRIX_CACHE_INSTANCES_TTL_HOURS`, `MATRIX_CACHE_DATABASES_TTL_HOURS`, `MATRIX_CACHE_TABLES_TTL_HOURS` | `24` everywhere | Per-type metadata lifetime; `0`/`never`/`infinite` = no expiry. |
 | `MATRIX_METADATA_CACHE_TTL_HOURS` | unset | Fallback lifetime when a type-specific value is unset. |
 | `MATRIX_SESSION_CACHE_TTL_HOURS` | profile `sessionTtlHours`, else `12` | Persisted session lifetime; `0` = no expiry. |
-| `MATRIX_AUTH_VALIDATION_TTL_SECONDS` | `60` | In-memory session validation window; capped at 300. |
+| `MATRIX_AUTH_VALIDATION_TTL_SECONDS` | `300` | In-memory session validation window; capped at 300. A stale session surfaces as one `AUTH_EXPIRED` call at worst, then the next call revalidates. |
+| `MATRIX_MQ_INSTANCE_TTL_SECONDS` | `60` | In-process cache for the MQ instance list used by `resolveMqInstance`; `0` disables. Each `mq_*` call otherwise pays an extra `instance/list` round trip. |
 | `MATRIX_PROXY_MODE` | `pool` | `curl` forces the curl transport for SOCKS proxies. |
 | `MATRIX_PROXY_CONNECT_TIMEOUT_SECONDS` | `8` | Proxy connect timeout; clamped to 30. |
 | `MATRIX_IGNORE_TLS` | `true` | Set `false` to verify Matrix TLS certificates. |

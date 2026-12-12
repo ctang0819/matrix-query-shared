@@ -120,6 +120,12 @@ export function resolveTarget(input, operation, defaultEnv) {
     if (cluster || envCode) fail('OUT_OF_SCOPE', '此监控工具按医院监控集群查询，请使用 clusterId。');
     return {profile, scope: 'hospital-monitoring'};
   }
+  // XXL-Job is routed by instanceCode (some hospitals run unrelated instances
+  // side by side), so A/B cluster selection does not apply.
+  if (kind === 'jobs') {
+    if (cluster || envCode) fail('OUT_OF_SCOPE', 'XXL-Job 按实例路由，请用 instanceCode 参数选择实例，target 无需 cluster。');
+    return {profile, scope: 'xxljob'};
+  }
   if (isPods && scope.pod === 'namespace') {
     if (cluster || envCode) fail('OUT_OF_SCOPE', '富阳 Pod 监控请用明确的 namespace 参数。');
     return {profile, scope: 'hospital-monitoring'};

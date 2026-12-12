@@ -164,9 +164,15 @@ function buildToolList() {
 const routeCatalog = JSON.parse(await readFile(new URL('./matrix-unified-catalog.json', import.meta.url), 'utf8'));
 const toolList = buildToolList();
 
+// Qoder synthesizes a text block from structuredContent for successful results
+// and Codex serializes structuredContent for the model (both verified against
+// the shipping clients), so success payloads skip the duplicate JSON text.
+// Error results are different: Qoder renders error tool results from the
+// content text blocks and ignores structuredContent there, so the serialized
+// error must ride along as text or the model only sees the archiveCallId.
 const toolResult = (data, isError = false) => ({
   ...(isError ? {isError: true} : {}),
-  content: [{type: 'text', text: JSON.stringify(data)}],
+  content: isError ? [{type: 'text', text: JSON.stringify(data)}] : [],
   structuredContent: data,
 });
 
@@ -345,7 +351,7 @@ async function invoke(operation, requestedTarget, args, signal, backend, options
   const providerRoundTripMs = elapsedMs(callStarted);
   const processingStarted = performance.now();
   const timingEvidence = () => {
-    if (!['trace', 'logs'].includes(operation)) return {};
+    if (!['trace', 'trace_search', 'trace_rank', 'logs'].includes(operation)) return {};
     const provider = response._meta?.matrixQueryTiming;
     return {timing: {
       adapterState, adapterMs, providerRoundTripMs,
@@ -453,6 +459,8 @@ async function investigate(target, args, signal, backend) {
     const timeoutMs = {
       logs: 12000,
       trace: 12000,
+      trace_search: 10000,
+      log_stats: 10000,
       mq_subscriptions: 10000,
       mq_message: 15000,
       monitor_pods: 8000,
@@ -478,6 +486,18 @@ async function investigate(target, args, signal, backend) {
     const planSteps = ['logs'];
     // A supplied trace ID is already a precise key; query it in parallel with logs.
     if (traceId) { steps.push(step('trace', {traceId, detail: 'summary'})); planSteps.push('trace'); }
+    // Error distribution and the slowest error traces are independent of the
+    // log rows, so they join the first parallel batch when the profile routes
+    // them. Without them a caller has to think of the follow-ups itself.
+    const toBeijing = seconds => new Date(Number(seconds) * 1000 + 28800000).toISOString().slice(0, 19).replace('T', ' ');
+    if (!traceId && backend.routes.has('trace_search')) {
+      steps.push(step('trace_search', {traceState: 'ERROR', startTime: toBeijing(window.startTime), endTime: toBeijing(window.endTime), pageSize: 3}));
+      planSteps.push('trace_search');
+    }
+    if (backend.routes.has('log_stats')) {
+      steps.push(step('log_stats', {indexMode: indexMode ?? 'error_log', startTime: toBeijing(window.startTime), endTime: toBeijing(window.endTime), groupBy: 'appCode', size: 5}));
+      planSteps.push('log_stats');
+    }
     if (topicName) { steps.push(step('mq_subscriptions', {kind: 'topic', topicName})); planSteps.push('mq_subscriptions'); }
     if (msgId) { steps.push(step('mq_message', {topicName, msgId})); planSteps.push('mq_message'); }
     if (appCode || podName) { steps.push(step('monitor_pods', {keyword: podName || appCode, pageSize: 20})); planSteps.push('monitor_pods'); }
@@ -528,14 +548,24 @@ async function investigate(target, args, signal, backend) {
     if (traceCandidatesOmitted) reasons.push('trace_candidates_omitted');
     if (events.length !== logRows.length) reasons.push('timeline_incomplete');
     const rowsWithoutMessage = logRows.filter(row => typeof row.message !== 'string' || !row.message.trim()).length;
+    const traceSearch = sources.find(source => source.source === 'trace_search');
+    const mergedActions = [...(logResult.data?.nextActions || []), ...(traceSearch?.data?.nextActions || [])];
+    const seenActions = new Set();
+    const dedupedActions = mergedActions.filter(action => {
+      const key = JSON.stringify(action);
+      if (seenActions.has(key)) return false;
+      seenActions.add(key);
+      return true;
+    });
     return {target: scope, plan: {strategy: 'clue_routed', steps: planSteps}, sources, timeline: events,
       findings: deriveFindings(sources), logLevels: logLevelCounts(logRows),
       coverage: {complete, reasons, traceCandidates: derivedCandidates.length, traceCandidatesOmitted,
         traceFollowUp: followTraces ? 'followed' : 'skipped',
+        ...(traceSearch?.data?.total != null ? {errorTraceCandidates: traceSearch.data.total} : {}),
         // Some log platforms return no message column at all (wz packs its
         // payload into traceId), so findings stay empty by data, not by failure.
         ...(rowsWithoutMessage ? {logRowsWithoutMessage: rowsWithoutMessage} : {})},
-      nextActions: filterRoutedActions(logResult.data?.nextActions, supportedOperations(backend, scope))};
+      nextActions: filterRoutedActions(dedupedActions, supportedOperations(backend, scope))};
   }
   const reports = await Promise.all(scopes.map(collect));
   const complete = reports.every(report => report.coverage.complete);

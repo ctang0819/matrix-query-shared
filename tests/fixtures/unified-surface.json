@@ -1611,6 +1611,111 @@
    }
   },
   {
+   "name": "matrix_log_stats",
+   "description": "服务端聚合余杭日志：按维度分组计数并输出时间直方图，不返回日志行；适合先看错误分布再决定拉哪些日志。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "indexMode": {
+      "type": "string",
+      "minLength": 1
+     },
+     "startTime": {
+      "description": "与 endTime 一起提供；Unix秒/毫秒、ISO 或北京时间 YYYY-MM-DD HH:mm:ss",
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "endTime": {
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "lastMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 43200
+     },
+     "groupBy": {
+      "description": "terms 聚合维度",
+      "type": "string",
+      "enum": [
+       "appCode",
+       "podName",
+       "level"
+      ]
+     },
+     "message": {
+      "description": "全文关键词，可选",
+      "type": "string"
+     },
+     "appCode": {
+      "type": "string"
+     },
+     "podName": {
+      "type": "string"
+     },
+     "traceId": {
+      "type": "string"
+     },
+     "intervalSeconds": {
+      "description": "时间直方图步长，默认按窗口自动取，60 的倍数",
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 86400
+     },
+     "size": {
+      "description": "terms 分组 Top N",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "matrix_log_stores",
    "description": "列出余杭日志管理可查询的日志库；A=yhyy，B=yhyy-clusterb。",
    "annotations": {
@@ -1805,6 +1910,87 @@
    }
   },
   {
+   "name": "matrix_monitor_alert_records",
+   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "appCode": {
+      "description": "应用编码",
+      "type": "string"
+     },
+     "clusterName": {
+      "description": "k8s 集群名",
+      "type": "string"
+     },
+     "alertName": {
+      "type": "string"
+     },
+     "level": {
+      "description": "告警级别，如 warning/critical",
+      "type": "string"
+     },
+     "status": {
+      "description": "告警状态，如 firing/resolved",
+      "type": "string"
+     },
+     "alertType": {
+      "type": "string"
+     },
+     "pageIndex": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+     },
+     "pageSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "matrix_monitor_alerts",
    "description": "读取余杭监控大盘中的集群告警信息。",
    "annotations": {
@@ -1900,6 +2086,61 @@
         ]
        }
       }
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_current_alerts",
+   "description": "查询当前未恢复的实时告警（告警中心 currentAlerts），巡检和事件开局的平台侧视角。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterId": {
+      "description": "监控集群 ID，来自 monitor_clusters；与 SQL/MQ 实例 ID 独立",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
      }
     },
     "required": [
@@ -2744,6 +2985,69 @@
       "type": "string"
      },
      "namespace": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_monitor_slow_sql_reports",
+   "description": "查询每日巡检报告清单：昨日慢 SQL 总数、告警总数和报告 xlsx 下载链接。慢 SQL 明细在报告文件内。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "clusterId": {
+      "description": "监控集群 ID，来自 monitor_clusters；与 SQL/MQ 实例 ID 独立",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "startTime": {
+      "description": "开始日期 YYYY-MM-DD，默认 7 天前（北京时间）",
+      "type": "string"
+     },
+     "endTime": {
+      "description": "结束日期 YYYY-MM-DD，默认今天",
       "type": "string"
      }
     },
@@ -3953,6 +4257,142 @@
    }
   },
   {
+   "name": "matrix_pod_events",
+   "description": "查询 余杭 Pod 或 Deployment 的 K8s 事件（调度失败、探针失败、重启、OOM 等）。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "pod",
+       "deployment"
+      ]
+     },
+     "podName": {
+      "description": "kind=pod 时必填；完整 Pod 名称",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253
+     },
+     "appCode": {
+      "description": "kind=deployment 时必填；应用 CODE",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_pod_log_tail",
+   "description": "读取 余杭 Pod 容器最后 100 行日志（含上一次崩溃前的日志，排查重启/CrashLoop 时直接看 previous）。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "应用 CODE；容器名默认与应用同名"
+     },
+     "podName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "description": "完整 Pod 名称"
+     },
+     "container": {
+      "description": "容器名，默认取 appCode",
+      "type": "string",
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "target",
+     "appCode",
+     "podName"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "matrix_pod_login",
    "description": "兼容入口：登录并验证 余杭 Pod 的 Arthas 诊断能力。",
    "annotations": {
@@ -4243,6 +4683,141 @@
    }
   },
   {
+   "name": "matrix_trace_apps",
+   "description": "列出时间窗内活跃的链路服务，返回 appId（供 trace_search 使用）；支持按名称本地过滤。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "keyword": {
+      "description": "服务名包含匹配（本地过滤，大小写不敏感）",
+      "type": "string"
+     },
+     "lastMinutes": {
+      "description": "活跃时间窗，默认 24 小时",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 43200
+     },
+     "startTime": {
+      "description": "北京时间 YYYY-MM-DD HH:mm:ss，与 endTime 一起提供",
+      "type": "string"
+     },
+     "endTime": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_trace_endpoints",
+   "description": "列出链路应用的端点（接口）清单，appId 必填（来自 trace_apps）；为 trace_search 的 endpointName 提供精确候选。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "appId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "SkyWalking 服务 ID，来自 trace_apps"
+     },
+     "keyword": {
+      "description": "端点名包含匹配（本地过滤，大小写不敏感）",
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+     }
+    },
+    "required": [
+     "target",
+     "appId"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "matrix_trace_envs",
    "description": "列出余杭一院 A/B 集群的链路追踪环境。",
    "annotations": {
@@ -4287,6 +4862,568 @@
     },
     "required": [
      "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_trace_rank",
+   "description": "查询每日预聚合的慢链路 Top 榜（含评分与分位耗时），按日期查询，默认前一天。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "date": {
+      "description": "YYYY-MM-DD，默认前一天；数据来自每日分析任务",
+      "type": "string"
+     },
+     "serviceCode": {
+      "description": "服务名包含匹配，可选",
+      "type": "string"
+     },
+     "endpoint": {
+      "description": "端点包含匹配，可选",
+      "type": "string"
+     },
+     "pageIndex": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+     },
+     "pageSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_trace_search",
+   "description": "按时间窗、错误状态、应用或端点搜索链路，无需 traceId；默认最慢优先。找到 traceId 后用 trace 查调用树。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "startTime": {
+      "description": "北京时间 YYYY-MM-DD HH:mm:ss，与 endTime 一起提供",
+      "type": "string"
+     },
+     "endTime": {
+      "type": "string"
+     },
+     "lastMinutes": {
+      "description": "未提供起止时间时查询最近多少分钟",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1440
+     },
+     "traceState": {
+      "type": "string",
+      "enum": [
+       "ALL",
+       "SUCCESS",
+       "ERROR"
+      ]
+     },
+     "queryOrder": {
+      "description": "BY_DURATION 最慢优先",
+      "type": "string",
+      "enum": [
+       "BY_DURATION",
+       "BY_START_TIME"
+      ]
+     },
+     "appId": {
+      "description": "SkyWalking 服务 ID，可选",
+      "type": "string"
+     },
+     "endpointName": {
+      "description": "端点名称过滤，可选",
+      "type": "string"
+     },
+     "pageIndex": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+     },
+     "pageSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_xxljob_failed_summary",
+   "description": "聚合 余杭 最近的失败调度：按执行器汇总失败次数、最近失败时间和错误摘要，值班巡检\"现在有哪些任务在挂\"用这一个工具。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceCode": {
+      "type": "string",
+      "minLength": 1,
+      "description": "XXL-Job 实例代码，来自 xxljob_instances；不是 MQ/SQL 实例 ID"
+     },
+     "lastMinutes": {
+      "description": "只统计最近多少分钟的失败，默认全部最新记录",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 14400
+     },
+     "pages": {
+      "description": "扫描的分页数，每页 length 条",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+     },
+     "length": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     }
+    },
+    "required": [
+     "target",
+     "instanceCode"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_xxljob_instances",
+   "description": "列出 余杭 可查询的 XXL-Job 实例（instanceCode）。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_xxljob_job_logs",
+   "description": "分页查询 余杭 的调度日志，可按任务、状态、时间段筛选；排查失败任务从这里开始。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceCode": {
+      "type": "string",
+      "minLength": 1,
+      "description": "XXL-Job 实例代码，来自 xxljob_instances；不是 MQ/SQL 实例 ID"
+     },
+     "start": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+     },
+     "length": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "jobId": {
+      "description": "任务 ID，来自 xxljob_jobs",
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "logStatus": {
+      "description": "0=全部，1=成功，2=失败，3=运行中",
+      "anyOf": [
+       {
+        "type": "number",
+        "const": 0
+       },
+       {
+        "type": "number",
+        "const": 1
+       },
+       {
+        "type": "number",
+        "const": 2
+       },
+       {
+        "type": "number",
+        "const": 3
+       }
+      ]
+     },
+     "filterTime": {
+      "description": "\"YYYY-MM-DD HH:mm:ss - YYYY-MM-DD HH:mm:ss\"，北京时间，可选",
+      "type": "string"
+     }
+    },
+    "required": [
+     "target",
+     "instanceCode"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_xxljob_jobs",
+   "description": "分页查询 余杭 的定时任务定义，可按执行器、描述、状态筛选。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceCode": {
+      "type": "string",
+      "minLength": 1,
+      "description": "XXL-Job 实例代码，来自 xxljob_instances；不是 MQ/SQL 实例 ID"
+     },
+     "start": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+     },
+     "length": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "jobGroup": {
+      "description": "执行器分组 ID，可选",
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "triggerStatus": {
+      "description": "-1=全部，0=停止，1=运行中",
+      "anyOf": [
+       {
+        "type": "number",
+        "const": -1
+       },
+       {
+        "type": "number",
+        "const": 0
+       },
+       {
+        "type": "number",
+        "const": 1
+       }
+      ]
+     },
+     "jobDesc": {
+      "description": "任务描述模糊匹配",
+      "type": "string"
+     },
+     "executorHandler": {
+      "description": "执行器方法名模糊匹配",
+      "type": "string"
+     },
+     "author": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "target",
+     "instanceCode"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "matrix_xxljob_log_detail",
+   "description": "读取 余杭 单次调度的执行器滚动日志（失败任务的报错堆栈在这里）。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "object",
+      "required": [
+       "profile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "profile": {
+        "type": "string",
+        "enum": [
+         "yh",
+         "hbos",
+         "fygs",
+         "td",
+         "zy",
+         "wz",
+         "hnxk"
+        ]
+       },
+       "envCode": {
+        "type": "string"
+       },
+       "cluster": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B"
+        ]
+       }
+      }
+     },
+     "instanceCode": {
+      "type": "string",
+      "minLength": 1,
+      "description": "XXL-Job 实例代码，来自 xxljob_instances；不是 MQ/SQL 实例 ID"
+     },
+     "logId": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991,
+      "description": "调度日志 ID，来自 xxljob_job_logs"
+     },
+     "executorAddress": {
+      "type": "string",
+      "minLength": 1,
+      "description": "执行器地址，来自 xxljob_job_logs 同一行"
+     },
+     "triggerTime": {
+      "type": "string",
+      "minLength": 1,
+      "description": "触发时间，来自 xxljob_job_logs 同一行"
+     },
+     "fromLineNum": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "target",
+     "instanceCode",
+     "logId",
+     "executorAddress",
+     "triggerTime"
     ],
     "additionalProperties": false
    }
@@ -4365,6 +5502,10 @@
     "logsTool": "matrix_logs",
     "connectionTool": "matrix_pod_connect",
     "arthasCheckTool": "matrix_pod_arthas_check"
+   },
+   "xxljob": {
+    "instanceKind": "instanceCode",
+    "discoveryTool": "matrix_xxljob_instances"
    }
   },
   "hbos": {
@@ -4416,6 +5557,10 @@
     "logsTool": "matrix_logs",
     "connectionTool": "matrix_pod_connect",
     "arthasCheckTool": "matrix_pod_arthas_check"
+   },
+   "xxljob": {
+    "instanceKind": "instanceCode",
+    "discoveryTool": "matrix_xxljob_instances"
    }
   },
   "fygs": {
@@ -4485,6 +5630,10 @@
     "logsTool": "matrix_logs",
     "connectionTool": "matrix_pod_connect",
     "arthasCheckTool": "matrix_pod_arthas_check"
+   },
+   "xxljob": {
+    "instanceKind": "instanceCode",
+    "discoveryTool": "matrix_xxljob_instances"
    }
   },
   "td": {
@@ -4558,6 +5707,10 @@
     "logsTool": "matrix_logs",
     "connectionTool": "matrix_pod_connect",
     "arthasCheckTool": "matrix_pod_arthas_check"
+   },
+   "xxljob": {
+    "instanceKind": "instanceCode",
+    "discoveryTool": "matrix_xxljob_instances"
    }
   },
   "zy": {

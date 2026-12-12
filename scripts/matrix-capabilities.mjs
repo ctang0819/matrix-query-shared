@@ -48,6 +48,7 @@ export function buildCapabilityManifest({ profileId, toolPrefix, profile = {}, f
     connectionTool: has("pod_connect") ? `${base}pod_connect` : null,
     arthasCheckTool: has("pod_arthas_check") ? `${base}pod_arthas_check` : `${base}pod_login`,
   };
+  if (has("xxljob_instances")) targets.xxljob = { instanceKind: "instanceCode", discoveryTool: `${base}xxljob_instances` };
   return {
     schemaVersion: 3,
     profileId: profileId || prefix,

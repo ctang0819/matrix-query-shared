@@ -23,17 +23,25 @@ description: 统一查询余杭一院、HBOS 测试、富阳骨伤、同德、�
 
 独立查询可并发，依赖上一步返回标识的查询顺序执行。避免重复查询目标、能力和元数据。继续排查使用同一固定时间窗，必要时调整一个筛选条件。`matrix_investigate` 参数是 `keyword`，`matrix_logs` 参数是 `message`。
 
-`matrix_investigate` 默认只查日志、MQ 与 Pod。日志里的 traceId 不会自动跟随：需要链路摘要时传 `followTraces: true`（最多 1 条），或按 `nextActions` 里的 `matrix_trace` 指定某条调用——只有确知要看哪条链路时才值得付这次往返。`findings` 按归一化签名聚合 ERROR/FATAL，并列出重启、积压与失败轨迹；它是 `sources` 里已有证据的复述，`sources` 失败时不会凭空产生结论，空数组表示本次范围内没有异常行。`coverage.reasons` 说明 `complete` 为 false 的原因：`logs_paginated` 只是日志列表按 limit 截断（结合 `hasMore`/`nextOffset` 继续翻），`source_error`/`source_unsupported` 才是证据来源失败或未接入。`nextActions` 只列出该连接真正支持的调用，`traceCandidates` 只统计可用的 traceId（日志平台把整段载荷塞进 traceId 时不会当作链路去查）；`logRowsWithoutMessage` 表示该日志平台的返回行没有 message 字段，此时 `findings` 为空是数据形态而非查询失败。
+`matrix_investigate` 默认并行查日志、错误分布（log_stats）、最慢错误链路（无 traceId 时 trace_search）、MQ 与 Pod，来源与覆盖状态逐个列出；`coverage.errorTraceCandidates` 是窗口内的错误链路总数。日志里的 traceId 不会自动跟随：需要链路摘要时传 `followTraces: true`（最多 1 条），或按 `nextActions` 里的 `matrix_trace` 指定某条调用——只有确知要看哪条链路时才值得付这次往返。`findings` 按归一化签名聚合 ERROR/FATAL，并列出重启、积压与失败轨迹；它是 `sources` 里已有证据的复述，`sources` 失败时不会凭空产生结论，空数组表示本次范围内没有异常行。`coverage.reasons` 说明 `complete` 为 false 的原因：`logs_paginated` 只是日志列表按 limit 截断（结合 `hasMore`/`nextOffset` 继续翻），`source_error`/`source_unsupported` 才是证据来源失败或未接入。`nextActions` 只列出该连接真正支持的调用，`traceCandidates` 只统计可用的 traceId（日志平台把整段载荷塞进 traceId 时不会当作链路去查）；`logRowsWithoutMessage` 表示该日志平台的返回行没有 message 字段，此时 `findings` 为空是数据形态而非查询失败。
 
 ## 链路详情
 
 统一 `matrix_trace` 支持 `summary`（错误节点、最慢节点、服务统计）、`focused`（`focus` 精确匹配节点 id、serviceCode 或 endpointName，返回原始节点字段）和 `full`（默认，原有完整树）。`limit` 限制列表展示数量，检查 `summary.omitted`。日志和链路结果的 `evidence.timing` 会区分适配器启动、认证、Provider 往返、Matrix 请求和结果处理耗时。节点持续时间可重叠，`observedWindowMs` 是返回节点的时间跨度，不能累加节点持续时间推断关键路径。
 
+`matrix_trace_search` 按时间窗、错误状态（traceState）、应用（appId）或端点（endpointName）搜索链路，无需 traceId；默认最慢优先（queryOrder=BY_DURATION），结果含 traceId、耗时、错误标记和入口端点，`nextActions` 给出第一条链路的 `matrix_trace` 调用。单次窗口最多 24 小时，未提供起止时间时默认最近 15 分钟。已知完整 traceId 时直接用 `matrix_trace`，不要绕道 search。不知道 appId 时先用 `matrix_trace_apps`（按名称本地过滤，返回的 appId 直接给 trace_search）。`matrix_trace_rank` 查询每日预聚合的慢链路 Top 榜（评分、复杂度、分位耗时），`date` 默认前一天；榜单由后端每日定时分析任务写入，`coverage.reason: rank_empty` 表示该环境任务未启用或当日无数据，不是查询失败。
+
+`matrix_monitor_slow_sql_reports` 列出每日巡检报告（昨日慢 SQL 总数、告警总数、报告 xlsx 下载链接）；慢 SQL 明细在报告文件内，工具不解析 Excel。`matrix_pod_events` 查询 Pod 或 Deployment 的 K8s 事件（`kind: pod` 需 podName，`kind: deployment` 需 appCode）；K8s 事件只保留约 1 小时，空列表表示当前无活跃事件，重启次数等长期指标用 `matrix_monitor_pods`。
+
+排查定时任务用 `matrix_xxljob_instances` → `matrix_xxljob_jobs`（instanceCode 路由，target 无需 cluster）→ `matrix_xxljob_job_logs`（logStatus 2 查失败，triggerMsg 已去 HTML）→ `matrix_xxljob_log_detail`（执行器滚动日志，失败堆栈在这里；triggerCode!=200 的触发失败没有 executorAddress，不适用）。日志里的 tid 可直接接 `matrix_trace`/`matrix_logs` 继续追链路。
+
+值班巡检"现在有哪些任务在挂"直接用 `matrix_xxljob_failed_summary`：按执行器聚合最近失败（次数、最近失败时间、错误摘要），complete=false 说明失败数超出扫描页数可加大 pages。`matrix_pod_log_tail` 一次 REST 读取容器最后 100 行（含上次崩溃前的 previous 日志，CrashLoop 先看它），比 Arthas 轻量。
+
 ## 日志与证据覆盖
 
-应用日志统一使用 `matrix_logs`。除浙一外六个连接使用索引日志。时间默认按北京时间解释，复查优先同时提供 `startTime` 和 `endTime`。日志库不确定时查询 `matrix_log_stores`，按应用实际产生日志的库选择。摘要截断关键内容时传 `detail: "full"`，仍需检查 `messageTruncated`。
+应用日志统一使用 `matrix_logs`。除浙一外六个连接使用索引日志。时间默认按北京时间解释，复查优先同时提供 `startTime` 和 `endTime`。日志库不确定时查询 `matrix_log_stores`，按应用实际产生日志的库选择。摘要截断关键内容时传 `detail: "full"`，仍需检查 `messageTruncated`。`matrix_log_stats` 做日志的服务端聚合：一次请求返回按 appCode/podName/level 的计数分布和时间直方图，不返回日志行——排查第一步（哪里在报错、何时开始）用它，再看具体日志用 `matrix_logs`。仅 EFK 日志环境支持。
 
-查看原始结果中的 `target`、`source`、`timeRange`、筛选条件及实际存在的覆盖字段。索引日志检查 `total`、`backendReturned`、`coverage`、`hasMore` 和 `nextOffset`。本地分页读完后仍需检查后端是否完整。后端截断时 `coverage.nextWindows` 提供两段固定时间窗；`coverage.refinement` 给出可追加的应用、Pod 或关键词筛选，并可能提供当前批次中出现频率较高的候选值。候选值仅缩小范围，不证明完整性。保持原过滤条件，按需独立查询。两段重叠一秒，保留重复的可能性，分别验收覆盖。日志接口的 `limit`/`offset` 只是后端返回批次内切片，不能当作后端分页。`logGoal: "error"` 选择异常日志；`logGoal: "request"` 在 Matrix 索引中选择 `app_log`，在浙一选择 `api_log`；显式 `indexMode` 优先。空结果、截断和查询失败分别记录，覆盖不足时继续核验。
+查看原始结果中的 `target`、`source`、`timeRange`、筛选条件及实际存在的覆盖字段。索引日志检查 `total`、`backendReturned`、`coverage`、`hasMore` 和 `nextOffset`。索引日志查询会把请求条数（`offset+limit`，上限 1000）作为 `size` 下推给后端：`coverage.pagination` 为 `request-capped` 时后端按请求条数返回，续页用 `offset` 或提高 `limit`；为 `backend-batch-slice`（后端返回数少于请求数或忽略 size）时后端截断，`coverage.nextWindows` 提供两段固定时间窗，`coverage.refinement` 给出可追加的应用、Pod 或关键词筛选，并可能提供当前批次中出现频率较高的候选值。候选值仅缩小范围，不证明完整性。保持原过滤条件，按需独立查询。两段窗口重叠一秒，保留重复的可能性，分别验收覆盖。`logGoal: "error"` 选择异常日志；`logGoal: "request"` 在 Matrix 索引中选择 `app_log`，在浙一选择 `api_log`；显式 `indexMode` 优先。空结果、截断和查询失败分别记录，覆盖不足时继续核验。
 
 浙一通过 Publish SSH 查询应用服务器文件。未指定 `instanceName` 时并发查询所选集群中清单匹配的全部应用实例。详细参数、目录与文件覆盖限制见 [浙一日志查询](references/zy-logs.md)，查询浙一日志或解释其空结果时读取。
 

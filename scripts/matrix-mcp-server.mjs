@@ -2,10 +2,11 @@ import { registerDiagnosisArchive } from './matrix-diagnosis-archive.mjs';
 import { registerCoreTools } from './matrix-core-tools.mjs';
 import { prepareReadOnlySql } from './matrix-sql.mjs';
 import { registerHbosOpsTools } from "./matrix-hbos-ops.mjs";
-import { traceApi } from "./matrix-traces.mjs";
+import { traceApi, registerTraceDiscoveryTools } from "./matrix-traces.mjs";
+import { registerXxlJobTools } from "./matrix-xxljob.mjs";
 import { TD_SQL, TD_PROXY, registerTdTools } from "./matrix-td.mjs";
 import { registerMqTools } from './matrix-mq.mjs';
-import { resolveLogEnv, logApi, logOutputSchema, queryLogs, registerScopedLogTools } from './matrix-logs.mjs';
+import { resolveLogEnv, logApi, logOutputSchema, logStatsSchema, queryLogStats, queryLogs, registerScopedLogTools } from './matrix-logs.mjs';
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -182,11 +183,10 @@ function rankMatch(value, keyword) {
 }
 
 function toolResult(structuredContent, summary) {
+  // The unified router reads structuredContent; the summary text stays for
+  // direct standalone clients. The full JSON string is not duplicated here.
   return {
-    content: [
-      { type: "text", text: summary },
-      { type: "text", text: JSON.stringify(structuredContent) },
-    ],
+    content: [{ type: "text", text: summary }],
     structuredContent,
   };
 }
@@ -428,6 +428,15 @@ if (TOOL_PREFIX === "yh") {
     const trace = await traceApi(client, 'info', { envCode, traceID: args.traceId });
     return { target: { envCode, cluster: envCode === 'yhyy' ? 'A' : 'B' }, traceId: args.traceId, found: trace != null, trace };
   });
+  registerTraceDiscoveryTools(server, {
+    z, register: registerTrace, toolPrefix: 'yh',
+    resolveEnv: args => resolveLogEnv(args),
+    target: {
+      cluster: z.enum(['A', 'B']).optional().describe('链路集群；默认 A'),
+      envCode: z.enum(['yhyy', 'yhyy-clusterb']).optional().describe('链路环境编码；可替代 cluster，二者须一致'),
+    },
+    clusterLabel: envCode => envCode === 'yhyy' ? 'A' : 'B',
+  });
   // Bypass the SQL wrapper's default envCode so cluster B can resolve independently.
   const registerLogTool = (name, description, inputSchema, handler) => server.registerTool(name, {
     description, inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
@@ -486,6 +495,9 @@ if (TOOL_PREFIX === "yh") {
     lastMinutes: z.number().int().min(1).max(43200).default(5).describe("未提供起止时间时查询最近多少分钟"),
     ...logOutputSchema(z),
   }, (client, args) => queryLogs(client, args, { toolPrefix: "yh", shellFallback: shellLogFallback }));
+  registerLogTool("yh_matrix_log_stats", "服务端聚合余杭日志：按维度分组计数并输出时间直方图，不返回日志行；适合先看错误分布再决定拉哪些日志。", {
+    ...logTarget, ...logStatsSchema(z),
+  }, (client, args) => queryLogStats(client, args, { toolPrefix: "yh", clusterLabels: { yhyy: 'A', 'yhyy-clusterb': 'B' } }));
 }
 
 // All Matrix connections except ZY expose the same Pod shell/Arthas entry point.
@@ -538,6 +550,10 @@ if (WZ_SLOT || HNXK_SLOT) {
 
 if (["yh", "fygs", "hbos", "td", "hnxk"].includes(TOOL_PREFIX)) {
   registerMonitorTools(server, { z, makeClient, toolResult, errorResult, validateSql: validateReadOnlySql, toolPrefix: TOOL_PREFIX });
+}
+
+if (["yh", "fygs", "hbos", "td"].includes(TOOL_PREFIX)) {
+  registerXxlJobTools(server, { z, makeClient, toolResult, errorResult, toolPrefix: TOOL_PREFIX, label: (await getProfile(PROFILE_ID)).hospital || TOOL_PREFIX });
 }
 
 if (FYGS_SLOT) {

@@ -141,11 +141,11 @@ test('one MCP selects all seven connectors and rejects unsupported routes before
     assert.equal(investigation.structuredContent.status, 'partial');
     const [logs] = investigation.structuredContent.data.sources;
     assert.equal(logs.status, 'error');
-    assert.deepEqual(investigation.structuredContent.data.plan.steps, ['logs']);
+    assert.deepEqual(investigation.structuredContent.data.plan.steps, ['logs', 'log_stats']);
     assert(Number.isFinite(Date.parse(logs.startedAt)));
     assert(logs.durationMs >= 0);
     const traceInvestigation = await call('investigate', {target: {profile: 'wz'}, traceId: 'trace-fixture'});
-    assert.deepEqual(traceInvestigation.structuredContent.data.plan.steps, ['logs', 'trace']);
+    assert.deepEqual(traceInvestigation.structuredContent.data.plan.steps, ['logs', 'trace', 'log_stats']);
     const callIds = [archiveIdOf(investigation), archiveIdOf(missing), archiveIdOf(wrongEnv)];
     assert.equal((await call('diagnosis_archive', {callIds})).structuredContent.error.code, 'ARCHIVE_CONFIRMATION_REQUIRED');
     assert.equal((await call('diagnosis_archive', {confirmation: 'user_confirmed', callIds: ['unknown']}))
@@ -168,7 +168,8 @@ test('one MCP selects all seven connectors and rejects unsupported routes before
     assert.deepEqual(archive.calls[0].result.structuredContent, wrongEnv.structuredContent);
     assert.deepEqual(archive.calls[2].result.structuredContent.data.sources[0], logs);
     assert.deepEqual(archive.calls[2].result.content, []);
-    assert.deepEqual(JSON.parse(investigation.content[0].text), investigation.structuredContent);
+    assert.match(investigation.content.at(-1).text, /^archiveCallId: /);
+    assert.equal(investigation.content.length, 1);
     assert.equal((await stat(saved.filePath)).mode & 0o777, 0o600);
   } finally {
     await client.close();

@@ -38,8 +38,13 @@ export const OPERATIONS = {
   // --- Logs, traces, deployments -------------------------------------------
   logs: {kind: 'logs'},
   log_stores: {kind: 'logs'},
+  log_stats: {kind: 'logs'},
   trace: {kind: 'trace'},
   trace_envs: {kind: 'trace'},
+  trace_apps: {kind: 'trace'},
+  trace_search: {kind: 'trace'},
+  trace_rank: {kind: 'trace'},
+  trace_endpoints: {kind: 'trace'},
   deployments: {kind: 'deployment'},
 
   // --- MQ -------------------------------------------------------------------
@@ -52,6 +57,13 @@ export const OPERATIONS = {
   mq_subscriptions: {kind: 'mq'},
   mq_messages: {kind: 'mq', aliases: ['hnxk_mq_messages', 'hnxk_mq_messages_by_key']},
   mq_message: {kind: 'mq', aliases: ['hnxk_mq_message_detail']},
+
+  // --- XXL-Job (routed by instanceCode, not by cluster) ---------------------
+  xxljob_instances: {kind: 'jobs'},
+  xxljob_jobs: {kind: 'jobs'},
+  xxljob_job_logs: {kind: 'jobs'},
+  xxljob_log_detail: {kind: 'jobs'},
+  xxljob_failed_summary: {kind: 'jobs'},
 
   // --- Monitoring -----------------------------------------------------------
   monitor_clusters: {kind: 'monitor'},
@@ -67,6 +79,9 @@ export const OPERATIONS = {
   monitor_metrics: {kind: 'monitor'},
   monitor_label_values: {kind: 'monitor'},
   monitor_panel_query: {kind: 'monitor'},
+  monitor_slow_sql_reports: {kind: 'monitor'},
+  monitor_current_alerts: {kind: 'monitor'},
+  monitor_alert_records: {kind: 'monitor'},
 
   // --- Pod and Arthas -------------------------------------------------------
   arthas_help: {kind: 'pod'},
@@ -75,6 +90,8 @@ export const OPERATIONS = {
   arthas_poll: {kind: 'pod'},
   arthas_cancel: {kind: 'pod'},
   pod_connect: {kind: 'pod'},
+  pod_events: {kind: 'pod'},
+  pod_log_tail: {kind: 'pod'},
   pod_arthas_check: {kind: 'pod'},
   pod_login: {kind: 'pod'},
 
