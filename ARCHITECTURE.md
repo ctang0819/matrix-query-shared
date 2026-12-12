@@ -675,7 +675,7 @@ When adding a capability:
 5. Add the hospital's clusters, fixed scopes, MQ mapping and special routes to `scopes` in `matrix-unified-targets.mjs`; `matrix-capabilities.mjs` derives its cluster hints from the same entry.
 6. Keep `resolveTarget` free of hospital-specific branches: express the rule as a profile field instead.
 7. Regenerate `matrix-unified-catalog.json` and review its schemas.
-8. If the change is meant to alter the surface the host sees (tool list, descriptions, unified-only parameters such as `logGoal` or `trace.detail`), refresh the snapshot with `UPDATE_SURFACE=1 npm test` and review the diff in `tests/fixtures/unified-surface.json`. `catalog:check` does not cover unified-layer overrides.
+8. If the change is meant to alter the surface the host sees (tool list, descriptions, unified-only parameters such as `logGoal` or `trace.detail`), refresh the snapshot with `UPDATE_SURFACE=1 npm test` and review the diff in `tests/fixtures/unified-surface.json`. `catalog:check` does not cover unified-layer overrides. Child-only surface changes are pinned separately: refresh with `UPDATE_CHILD_SURFACE=1 npm test` and review `tests/fixtures/child-surface.json` (per-profile child tool lists). The test suite also asserts that every published SKILL.md copy under the Qoder plugin cache stays byte-identical to the marketplace source, so editing a SKILL.md requires republishing or re-syncing the cache copy.
 9. Update this document, README, and the relevant skill description.
 10. Add offline tests for schema, routing, scope, error status, and coverage.
 11. Run `npm run catalog:check` and `npm test`. The pre-push hook runs both; enable it once per clone with `npm run hooks:install`.
