@@ -66,8 +66,12 @@ function legacyResolveTarget(input, operation, defaultEnv) {
     return {profile, scope: 'hospital-monitoring'};
   }
   if (pods && profile === 'fygs') {
-    if (cluster || envCode) fail('OUT_OF_SCOPE', '富阳 Pod 监控请用明确的 namespace 参数。');
-    return {profile, scope: 'hospital-monitoring'};
+    if (cluster && envCode && config.clusters[cluster] !== envCode) fail('TARGET_CONFLICT', 'cluster 与 envCode 不一致。');
+    if (!cluster && !envCode) return {profile, scope: 'hospital-monitoring'};
+    const selected = cluster || Object.keys(config.clusters).find(key => config.clusters[key] === envCode);
+    if (!selected) fail('OUT_OF_SCOPE',
+      `富阳 Pod 监控请用 cluster A/B 选择 namespace（${Object.values(config.clusters).join(' / ')}），或省略 cluster 手动传 namespace。`);
+    return {profile, envCode: config.clusters[selected], cluster: selected};
   }
 
   let clusters = ((operation === 'logs' || operation === 'log_stores') && config.logClusters) || config.clusters;

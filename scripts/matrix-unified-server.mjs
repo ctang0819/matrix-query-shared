@@ -359,6 +359,12 @@ async function invoke(operation, requestedTarget, args, signal, backend, options
       if (callArgs.namespace && callArgs.namespace !== target.envCode) fail('TARGET_CONFLICT', 'namespace 与所选集群不一致。');
       callArgs.namespace = target.envCode;
     }
+    if (profile === 'fygs' && operation === 'monitor_pods' && target.envCode) {
+      const fygsNamespaces = Object.values(profiles.fygs.clusters ?? {});
+      if (callArgs.namespace && fygsNamespaces.includes(callArgs.namespace) &&
+          callArgs.namespace !== target.envCode) fail('TARGET_CONFLICT', 'namespace 与所选集群不一致。');
+      callArgs.namespace ??= target.envCode;
+    }
   }
   callArgs = Object.fromEntries(Object.entries(callArgs).filter(([, value]) => value !== undefined));
   const forceRefresh = args.refresh === true;

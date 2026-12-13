@@ -126,9 +126,20 @@ export function resolveTarget(input, operation, defaultEnv) {
     if (cluster || envCode) fail('OUT_OF_SCOPE', 'XXL-Job 按实例路由，请用 instanceCode 参数选择实例，target 无需 cluster。');
     return {profile, scope: 'xxljob'};
   }
+  // FYGS pods are addressed by namespace; cluster/envCode select which one
+  // (fygs-prd / fygs-prd-clusterb). Omitting both keeps manual namespace mode
+  // for the remaining namespaces (middleware, cfdata, hdos, ...).
   if (isPods && scope.pod === 'namespace') {
-    if (cluster || envCode) fail('OUT_OF_SCOPE', '富阳 Pod 监控请用明确的 namespace 参数。');
-    return {profile, scope: 'hospital-monitoring'};
+    if (cluster && envCode && scope.clusters[cluster] !== envCode) {
+      fail('TARGET_CONFLICT', 'cluster 与 envCode 不一致。');
+    }
+    if (!cluster && !envCode) return {profile, scope: 'hospital-monitoring'};
+    const selected = cluster || Object.keys(scope.clusters).find(key => scope.clusters[key] === envCode);
+    if (!selected) {
+      fail('OUT_OF_SCOPE',
+        `富阳 Pod 监控请用 cluster A/B 选择 namespace（${Object.values(scope.clusters).join(' / ')}），或省略 cluster 手动传 namespace。`);
+    }
+    return {profile, envCode: scope.clusters[selected], cluster: selected};
   }
 
   let clusters = (kind === 'logs' && scope.logClusters) || scope.clusters;

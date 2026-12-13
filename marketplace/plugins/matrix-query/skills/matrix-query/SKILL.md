@@ -51,7 +51,7 @@ description: 统一查询余杭一院、HBOS 测试、富阳骨伤、同德、�
 
 除浙一外均已接入 Pod 终端和 Arthas 路由，实际可用性需要查询验证。已知应用和完整 Pod 名时直接用 `matrix_pod_connect`，随后按需用 `matrix_pod_arthas_check` 和 `matrix_arthas_*`。旧入口 `matrix_pod_login` 对应 Arthas 检查。
 
-Pod 名未知时用 `matrix_monitor_pods` 或 `matrix_pod_candidates`。后者从近期日志发现候选，可传 `indexMode`，会遗漏未产生日志的 Pod。按目标 schema 选择环境。余杭、富阳、同德的终端路由支持 A/B，其余已接入目标使用固定环境。
+Pod 名未知时用 `matrix_monitor_pods` 或 `matrix_pod_candidates`。后者从近期日志发现候选，可传 `indexMode`，会遗漏未产生日志的 Pod。按目标 schema 选择环境。余杭、富阳、同德的终端路由支持 A/B，其余已接入目标使用固定环境。余杭和同德的 `matrix_monitor_pods` 用 `target.cluster`/`envCode` 选 A/B；富阳按 namespace 寻址：`target` 传 `cluster: "A"/"B"` 时自动映射 namespace（`fygs-prd` / `fygs-prd-clusterb`），`target` 只传 `profile` 时需手动传 `namespace`（可查 `middleware`、`cfdata` 等其它 namespace）。
 
 分别记录运行健康、WebSocket 终端、Arthas API、具体命令的实际验证结果。`ARTHAS_UNAVAILABLE` 表示终端到达后 Arthas API 未响应，`ARTHAS_SOCKET_STATE` 或终端超时需检查终端传输。工具注册和候选发现仅证明能力与名称存在。
 
@@ -59,7 +59,7 @@ Pod 名未知时用 `matrix_monitor_pods` 或 `matrix_pod_candidates`。后者�
 
 ## 模块差异与归档
 
-同德 MQ 的 A/B 对应 `middleware`、`middleware-clusterb`，也支持显式 `cfdata`，应用日志对应 `apps`、`apps-clusterb`。富阳日志与链路支持 A/B（`fygs-prd`、`fygs-prd-clusterb`），SQL 与 MQ 仅 A。万载日志支持 A/B（`wzyy-prd`、`wzyy-prd-clusterb`），湖南胸科日志支持 A/B（`hnxk`、`hnxk-clusterb`），两家 SQL 仍用默认环境；湖南胸科 MQ 用 `target.cluster` 选择 A/B，省略 SQL 环境码。统一入口已提供万载和湖南胸科的日志与 MQ 路由，按当前 schema 调用。
+同德 MQ 的 A/B 对应 `middleware`、`middleware-clusterb`，也支持显式 `cfdata`，应用日志对应 `apps`、`apps-clusterb`。富阳日志与链路支持 A/B（`fygs-prd`、`fygs-prd-clusterb`），SQL 与 MQ 仅 A，Pod 监控按 namespace 寻址（`target.cluster` A/B 自动映射，或手动传 `namespace`）。万载日志支持 A/B（`wzyy-prd`、`wzyy-prd-clusterb`），湖南胸科日志支持 A/B（`hnxk`、`hnxk-clusterb`），两家 SQL 仍用默认环境；湖南胸科 MQ 用 `target.cluster` 选择 A/B，省略 SQL 环境码。统一入口已提供万载和湖南胸科的日志与 MQ 路由，按当前 schema 调用。
 
 用户明确要求归档本次排查时，使用 `matrix_diagnosis_archive`，传 `confirmation: "user_confirmed"` 和本次查询实际返回的 `archiveCallId` 列表作为 `callIds`。记录暂存在当前连接，最多保留最近 100 次。检查保存路径与调用数量。仅在用户要求导出回放时使用相应 replay 工具，并核对会话范围。
 

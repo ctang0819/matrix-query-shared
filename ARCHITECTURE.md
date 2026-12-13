@@ -96,8 +96,11 @@ The unified target profiles are:
 both are accepted by that operation. SQL, MQ, and monitoring identifiers are
 independent. HBOS and Tongde SQL scopes are fixed. For Fuyang, SQL and MQ are
 limited to A, while logs, trace and Arthas accept A/B. Pod discovery uses the
-hospital monitoring namespace scope. Wanzai and Hunan chest hospital logs
-accept A/B, while their SQL stays on the profile default environment.
+hospital monitoring namespace scope: `monitor_pods` maps `cluster` A/B to the
+`fygs-prd` / `fygs-prd-clusterb` namespaces automatically, and an omitted
+cluster keeps manual `namespace` mode for the remaining namespaces. Wanzai and
+Hunan chest hospital logs accept A/B, while their SQL stays on the profile
+default environment.
 Tongde MQ maps A/B to `middleware` and `middleware-clusterb`, with `cfdata` as an
 additional supported environment. Hunan MQ requires A/B and does not accept an
 SQL `envCode`.
