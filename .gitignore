@@ -9,3 +9,4 @@ config/profiles.json.*
 backups/
 *.bak-*
 dist/
+.sim-debug*.mjs
