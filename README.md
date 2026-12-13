@@ -244,7 +244,7 @@ coverage are reported per query.
 To install this local package:
 
 ```sh
-codex plugin marketplace add /Users/xiniuyiliao/.codex/matrix-query-shared/marketplace
+codex plugin marketplace add ~/matrix-query-shared/marketplace
 codex plugin add matrix-query@matrix-unified-local
 ```
 

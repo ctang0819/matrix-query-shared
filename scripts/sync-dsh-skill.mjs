@@ -23,7 +23,7 @@ const BT = String.fromCharCode(96);
 
 const DSH_NOTE = [
   '> DSH 中的工具名带服务器前缀，实际调用 ' + BT + PREFIX + 'matrix_*' + BT + '（例如 ' + BT + PREFIX + 'matrix_logs' + BT + '）；下文用短名 ' + BT + 'matrix_*' + BT + '。',
-  '<!-- 本文件由 ~/.codex/matrix-query-shared/scripts/sync-dsh-skill.mjs 生成：改内容请改 marketplace 副本后重跑，勿直接编辑。 -->',
+  '<!-- 本文件由 ~/matrix-query-shared/scripts/sync-dsh-skill.mjs 生成：改内容请改 marketplace 副本后重跑，勿直接编辑。 -->',
 ].join('\n');
 
 export function renderSkill(source) {
