@@ -133,12 +133,20 @@ export function createHost(html, { theme = 'dark', displayMode = 'inline', dispa
   const toolCalls = [];
   let pageListener = null;
   const timers = new Set();
+  const intervals = new Map();
+  let intervalSeq = 0;
   const setTimeoutPatched = (handler, timeout, ...rest) => {
     const timer = setTimeout(handler, timeout, ...rest);
     timer.unref?.();
     timers.add(timer);
     return timer;
   };
+  const setIntervalPatched = (handler, timeout) => {
+    const id = `iv-${++intervalSeq}`;
+    intervals.set(id, handler);
+    return id;
+  };
+  const clearIntervalPatched = id => intervals.delete(id);
   const windowShim = {
     parent: fakeParent,
     addEventListener: (type, handler) => { if (type === 'message') pageListener = handler; else (htmlElement.listeners[type] ??= []).push(handler); },
@@ -156,11 +164,15 @@ export function createHost(html, { theme = 'dark', displayMode = 'inline', dispa
   const sandbox = {
     window: windowShim, document,
     performance: { now: () => Number(process.hrtime.bigint() / 100000n) },
-    setTimeout: setTimeoutPatched, clearTimeout, Date, JSON, Math, Number, Boolean, Array, Object, String, Promise,
+    setTimeout: setTimeoutPatched, clearTimeout, setInterval: setIntervalPatched, clearInterval: clearIntervalPatched,
+    Date, JSON, Math, Number, Boolean, Array, Object, String, Promise,
     console: { error: () => {}, warn: () => {}, log: () => {} },
   };
   sandbox.window.document = document;
   sandbox.window.setTimeout = setTimeoutPatched;
+  sandbox.window.setInterval = setIntervalPatched;
+  sandbox.window.clearInterval = clearIntervalPatched;
+  sandbox.__fireInterval = id => { const handler = intervals.get(id); if (handler) handler(); };
   sandbox.window.removeEventListener = windowShim.removeEventListener;
   sandbox.window.addEventListener = windowShim.addEventListener;
   const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1])[0];
@@ -208,7 +220,7 @@ export const tick = () => new Promise(resolve => setImmediate(resolve));
 
 /* ---- canned results --------------------------------------------------- */
 export const alertsEnvelope = { structuredContent: { status: 'ok', data: { alerts: [
-  { alertname: 'HighCpu', state: 'firing', level: '3', alertTime: '2026-12-12 10:00:00', description: 'cpu>90%', labels: { appCode: 'hbos-gw' } },
+  { alertname: 'HighCpu', state: 'firing', level: '3', alertTime: '2026-12-12 10:00:00', description: 'cpu>90%', appCode: 'hbos-gw', labels: { appCode: 'hbos-gw' } },
   { alertname: 'SQLTimeout', state: 'firing', level: '2', alertTime: '2026-12-12 10:05:00', description: 'timeout', labels: {} },
 ] } } };
 export const clustersEnvelope = { structuredContent: { clusters: [{ id: 1, clusterName: '余杭一院' }] } };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getCardHtml, getConsoleHtml } from '../scripts/matrix-app-ui.mjs';
+import { getCardHtml, getConsoleHtml, renderAlerts } from '../scripts/matrix-app-ui.mjs';
 import { createHost, tick, alertsEnvelope, clustersEnvelope, bigTraceEnvelope } from './fixtures/app-page-sim.mjs';
 
 /* ---- tests ------------------------------------------------------------ */
@@ -103,4 +103,55 @@ test('console page: trace query defaults to summary and full tree stays capped',
   assert.equal(lastArgs.detail, 'full');
   const nodes = (sim.document.querySelector('#trace-body').innerHTML.match(/class="node"/g) || []).length;
   assert(nodes <= 260, `full tree render capped, got ${nodes}`);
+});
+
+test('console page: one-click alert drill-down dispatches stats and history', async () => {
+  const calls = [];
+  const sim = createHost(getConsoleHtml([{ profile: 'yh', label: '余杭一院' }]),
+    { displayMode: 'fullscreen', dispatch: (name, args) => {
+      calls.push({ name, args });
+      if (name === 'matrix_monitor_clusters') return clustersEnvelope;
+      if (name === 'matrix_log_stats') return { structuredContent: { total: 42, intervalSeconds: 60,
+        histogram: { buckets: [{ key: 1797080000000, count: 30 }, { key: 1797080060000, count: 12 }] },
+        groups: { field: 'appCode', buckets: [{ key: 'hbos-mc', count: 42 }] } } };
+      if (name === 'matrix_monitor_alert_records') return { structuredContent: { data: { records: [
+        { alertName: 'HighCpu', status: 'resolved', startTime: '2026-12-11 10:00:00' },
+      ] } } };
+      return alertsEnvelope;
+    } });
+  sim.host.initialize();
+  await sim.host.respondToCalls();
+  const drillButton = sim.document.querySelector('.drill-alert');
+  assert(drillButton, 'alert items must expose the drill button');
+  drillButton.click();
+  await sim.host.respondToCalls();
+  const names = calls.filter(c => c.name !== 'matrix_monitor_current_alerts').map(c => c.name);
+  assert(names.includes('matrix_log_stats'), 'drill must fetch error distribution');
+  assert(names.includes('matrix_monitor_alert_records'), 'drill must fetch same-alert history');
+  const stats = calls.find(c => c.name === 'matrix_log_stats');
+  assert.equal(stats.args.target.profile, 'yh');
+  assert.equal(stats.args.appCode, 'hbos-gw');
+  assert(Number.isFinite(Number(stats.args.startTime)) && Number.isFinite(Number(stats.args.endTime)), 'drill window must be epoch seconds');
+  const drillBody = sim.document.querySelector('#drill-body');
+  assert(drillBody.innerHTML.includes('错误总数'), 'histogram must render');
+  assert(drillBody.innerHTML.includes('历史记录'), 'history must render');
+  for (const panel of [sim.document.querySelector('#alert-body'), drillBody]) {
+    assert(!panel.innerHTML.includes('is not defined'), 'page must not leak missing-injection errors');
+  }
+});
+
+test('auto-refresh marks newly appeared alerts with a 新 chip', async () => {
+  const seen = { set: new Set(), active: false };
+  const first = { structuredContent: { data: { alerts: [{ alertname: 'OldOne', state: 'firing', appCode: 'a', alertTime: '2026-12-12 10:00:00' }] } } };
+  const render1 = renderAlerts(first, seen);
+  assert(!render1.includes('>新<'), 'first baseline must not mark 新');
+  seen.active = true;
+  seen.set.add('OldOne|a|2026-12-12 10:00:00');
+  const second = { structuredContent: { data: { alerts: [
+    { alertname: 'OldOne', state: 'firing', appCode: 'a', alertTime: '2026-12-12 10:00:00' },
+    { alertname: 'NewOne', state: 'firing', appCode: 'b', alertTime: '2026-12-12 21:00:00' },
+  ] } } };
+  const render2 = renderAlerts(second, seen);
+  const newChipCount = (render2.match(/>新</g) || []).length;
+  assert.equal(newChipCount, 1, 'exactly the new alert carries the 新 chip');
 });

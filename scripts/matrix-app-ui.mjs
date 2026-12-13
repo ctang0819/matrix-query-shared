@@ -92,22 +92,49 @@ export function renderLogs(result) {
   html += "</table>" + (rows.length > 200 ? '<p class="muted">仅渲染前 200 行，完整数据以对话为准。</p>' : "") + "</div>";
   return html;
 }
-export function renderAlerts(result) {
+export function alertKey(a) {
+  return (a.alertname || a.alertName || "") + "|" + (a.appCode || "") + "|" + (a.alertTime || a.startTime || "");
+}
+export function renderAlerts(result, seen = null) {
   const data = unwrapEnvelope(result);
   const alerts = Array.isArray(data.alerts) ? data.alerts : Array.isArray(data.records) ? data.records : [];
   if (!alerts.length) return '<div class="panel"><span class="chip ok">当前无告警</span> 空结果不代表没有历史告警。</div>';
   const isRecords = Array.isArray(data.records);
   let html = '<div class="panel"><span class="chip">' + alerts.length + " 条" + (isRecords ? "历史记录" : "实时告警") + "</span></div>";
   for (const a of alerts.slice(0, 60)) {
+    const isNew = seen && seen.active && !seen.set.has(alertKey(a));
     const labels = a.labels ? Object.entries(a.labels).slice(0, 6).map(([k, v]) => '<span class="chip">' + esc(k) + "=" + esc(v) + "</span>").join("") : "";
     const traceBtn = a.traceId ? ' <button class="ask-trace" data-trace="' + esc(a.traceId) + '" data-name="' + esc(a.alertName || a.alertname || "") + '">追问此 traceId</button>' : "";
     html += '<div class="alert-item"><div class="name">' + esc(a.alertName || a.alertname || "?") +
       ' <span class="chip ' + (String(a.status || a.state || "") === "resolved" ? "ok" : "warn") + '">' + esc(a.status || a.state || "") + "</span>" +
-      (a.level ? '<span class="chip">L' + esc(a.level) + "</span>" : "") + "</div>" +
+      (a.level ? '<span class="chip">L' + esc(a.level) + "</span>" : "") +
+      (isNew ? '<span class="chip err">新</span>' : "") + "</div>" +
       '<div class="desc">' + esc(a.message || a.description || "") + "</div>" +
       '<div class="when">' + esc(a.startTime || a.alertTime || "") + (a.endTime ? " → " + esc(a.endTime) : "") +
       (a.appCode ? " · " + esc(a.appCode) : "") + (a.envCode ? " · " + esc(a.envCode) : "") + "</div>" +
       (labels ? "<div>" + labels + "</div>" : "") + traceBtn + "</div>";
+  }
+  return html;
+}
+export function renderHistogram(result) {
+  const data = unwrapEnvelope(result);
+  const buckets = Array.isArray(data.histogram?.buckets) ? data.histogram.buckets : [];
+  const groups = Array.isArray(data.groups?.buckets) ? data.groups.buckets : [];
+  const maxCount = Math.max(1, ...buckets.map(b => Number(b.count) || 0));
+  let html = '<div class="panel"><span class="chip">错误总数 ' + (data.total ?? "?") + "</span>" +
+    '<span class="chip">窗口 ' + fmtMs(data.intervalSeconds) + "</span></div>";
+  if (buckets.length) {
+    html += '<div class="panel">';
+    for (const b of buckets.slice(-30)) {
+      const count = Number(b.count) || 0;
+      const pct = Math.round(count / maxCount * 100);
+      const label = new Date(Number(b.key) || Date.parse(b.key)).toLocaleTimeString("zh-CN", { hour12: false });
+      html += '<div class="row" style="margin-bottom:3px"><span class="muted" style="width:84px;flex:none">' + esc(label) + '</span><span class="bar" style="flex:1"><i style="width:' + pct + '%;background:var(--error)"></i></span><span style="width:56px;text-align:right">' + count + "</span></div>";
+    }
+    html += "</div>";
+  }
+  if (groups.length) {
+    html += '<div class="panel">' + groups.slice(0, 8).map(g => '<span class="chip">' + esc(g.key) + ": " + g.count + "</span>").join("") + "</div>";
   }
   return html;
 }
@@ -238,6 +265,9 @@ document.addEventListener("click", async event => {
       report("已把该 traceId 填入对话输入框。");
     } catch { report("无法填充对话，请在会话中直接粘贴 traceId。", true); }
   }
+  const drill = event.target.closest(".drill-alert");
+  if (drill) { void drillAlert(Number(drill.dataset.i)); return; }
+  if (event.target.id === "auto-refresh") toggleAuto(event.target.checked);
   const tab = event.target.closest(".tab");
   if (tab) {
     document.querySelectorAll(".tab").forEach(el => el.classList.toggle("active", el === tab));
@@ -249,6 +279,59 @@ document.addEventListener("click", async event => {
 /* ---- console --------------------------------------------------------- */
 const clusterCache = new Map();
 let alertBusy = false;
+const seenAlerts = new Set();
+let seenReady = false;
+let autoTimer = null;
+let lastAlertItems = [];
+function rememberAlerts(result) {
+  const data = unwrapEnvelope(result);
+  const alerts = Array.isArray(data.alerts) ? data.alerts : Array.isArray(data.records) ? data.records : [];
+  lastAlertItems = alerts;
+  for (const a of alerts) seenAlerts.add(alertKey(a));
+  if (alerts.length) seenReady = true;
+}
+function renderSeenAlerts(result) {
+  const html = renderAlerts(result, { set: seenAlerts, active: seenReady });
+  rememberAlerts(result);
+  return html;
+}
+async function drillAlert(index) {
+  const item = lastAlertItems[index];
+  const body = $("#drill-body");
+  if (!item || !body) return;
+  const profile = $("#alert-profile").value;
+  const anchor = item.alertTime || item.startTime;
+  const anchorMs = anchor ? Date.parse(String(anchor).replace(" ", "T") + "+08:00") : NaN;
+  const endTime = Math.floor(Date.now() / 1000);
+  const startTime = Number.isFinite(anchorMs) ? Math.floor(anchorMs / 1000) - 300 : endTime - 1800;
+  const appCode = item.appCode || "";
+  const alertName = item.alertname || item.alertName || "";
+  body.innerHTML = '<div class="panel muted">取证中：错误分布 + 同类告警历史…</div>';
+  const render = section => section.status === "fulfilled"
+    ? renderHistogram(section.value)
+    : '<div class="panel"><span class="chip err">' + esc(String(section.reason?.message || section.reason).slice(0, 160)) + "</span></div>";
+  const renderList = section => section.status === "fulfilled"
+    ? renderAlerts(section.value)
+    : '<div class="panel"><span class="chip err">' + esc(String(section.reason?.message || section.reason).slice(0, 160)) + "</span></div>";
+  const [stats, history] = await Promise.allSettled([
+    request("tools/call", { name: "matrix_log_stats", arguments: { target: { profile }, appCode, startTime, endTime, groupBy: "appCode" } }),
+    request("tools/call", { name: "matrix_monitor_alert_records", arguments: { target: { profile }, alertName, pageSize: 10 } }),
+  ]);
+  const statsHtml = stats.status === "fulfilled"
+    ? renderHistogram(stats.value)
+    : '<div class="panel"><span class="chip err">错误分布不可用（' + esc(String(stats.reason?.message || stats.reason).slice(0, 80)) + "）</span> 该环境可能不是 EFK 日志。</div>";
+  const historyHtml = history.status === "fulfilled"
+    ? renderAlerts(history.value)
+    : '<div class="panel"><span class="chip err">同类历史不可用</span></div>';
+  body.innerHTML = '<h2>' + esc(alertName || appCode || "取证") + " · 窗口 " + esc(anchor ? String(anchor) : "最近30分钟") + " → 现在</h2>" +
+    '<div data-drill="stats">' + statsHtml + "</div>" +
+    '<div data-drill="history">' + historyHtml + "</div>";
+  size();
+}
+function toggleAuto(on) {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  if (on) autoTimer = setInterval(() => { void refreshAlerts(); }, 60000);
+}
 async function refreshAlerts() {
   if (alertBusy) return;
   const profile = $("#alert-profile").value;
@@ -267,7 +350,15 @@ async function refreshAlerts() {
       clusterCache.set(profile, clusterId);
     }
     const result = await request("tools/call", { name: "matrix_monitor_current_alerts", arguments: { target: { profile }, clusterId } });
-    $("#alert-body").innerHTML = renderResult(result);
+    const body = $("#alert-body");
+    body.innerHTML = renderSeenAlerts(result);
+    body.querySelectorAll(".alert-item").forEach((el, index) => {
+      const item = lastAlertItems[index];
+      if (!item) return;
+      const name = esc(item.alertname || item.alertName || "");
+      const appCode = esc(item.appCode || "");
+      el.innerHTML += '<button class="drill-alert" data-i="' + index + '">一键取证</button>';
+    });
     report("已更新 " + new Date().toLocaleTimeString("zh-CN", { hour12: false }));
   } catch (error) { $("#alert-body").innerHTML = renderError(error.message); report(error.message, true); }
   finally {
@@ -352,8 +443,8 @@ if (window.parent === window) {
 }
 `;
 
-const renderersSource = [escapeHtml, esc, fmtMs, unwrapEnvelope, extractText, renderError,
-  renderTraceTree, renderTrace, renderLogs, renderAlerts, renderGeneric, renderResult]
+const renderersSource = [escapeHtml, esc, fmtMs, unwrapEnvelope, extractText, renderError, alertKey,
+  renderTraceTree, renderTrace, renderLogs, renderAlerts, renderHistogram, renderGeneric, renderResult]
   .map(fn => fn.toString().replace(/^export /, '')).join("\n");
 
 function inject(shell, script) {
@@ -382,8 +473,10 @@ const consoleShell = `<!doctype html>
   <div class="row">
     <div class="field"><label>医院</label><select id="alert-profile"></select></div>
     <button class="primary" id="alert-refresh">刷新告警</button>
+    <label style="flex-direction:row;align-items:center;display:flex;gap:4px;font-size:12px"><input type="checkbox" id="auto-refresh" style="width:auto"> 自动刷新(60s)</label>
   </div>
   <div id="alert-body"><div class="panel muted">选择医院后刷新。</div></div>
+  <div id="drill-body" class="hidden"></div>
 </section>
 
 <section data-pane="trace" class="hidden">
