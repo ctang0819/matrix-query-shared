@@ -1829,7 +1829,7 @@
   },
   {
    "name": "matrix_monitor_alert_records",
-   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。",
+   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。大表环境（如 hbos-test）首查可能需要 20 秒以上，属正常，不要按超时重试。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -4846,14 +4846,10 @@
       "maximum": 9007199254740991
      },
      "logStatus": {
-      "type": "number",
-      "enum": [
-       0,
-       1,
-       2,
-       3
-      ],
-      "description": "0=全部，1=成功，2=失败，3=运行中"
+      "description": "0=全部，1=成功，2=失败，3=运行中；非法值会被拒绝",
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
      },
      "filterTime": {
       "description": "\"YYYY-MM-DD HH:mm:ss - YYYY-MM-DD HH:mm:ss\"，北京时间，可选",
@@ -4931,13 +4927,10 @@
       "maximum": 9007199254740991
      },
      "triggerStatus": {
-      "type": "number",
-      "enum": [
-       -1,
-       0,
-       1
-      ],
-      "description": "-1=全部，0=停止，1=运行中"
+      "description": "-1=全部，0=停止，1=运行中",
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
      },
      "jobDesc": {
       "description": "任务描述模糊匹配",
