@@ -88,9 +88,12 @@ export function readTarget(value) {
 
 // Routing classes come from the single operations table; string prefixes and
 // regexes here used to be a second, silent copy of that knowledge.
-function collapsesToA(scope, kind) {
+function collapsesToA(scope, kind, operation) {
   if (scope.alwaysFixedScope) return true;
   if (kind === 'sql') return scope.sql === 'fixedA';
+  // Incident comparison runs the same investigation once per cluster, so it
+  // must resolve B even on routesFixedToA profiles.
+  if (operation === 'incident_investigate') return false;
   return Boolean(scope.routesFixedToA) && kind !== 'trace' && kind !== 'pod' && kind !== 'logs';
 }
 
@@ -154,7 +157,7 @@ export function resolveTarget(input, operation, defaultEnv) {
       mappedInput = clusters[connectionKey] || envCode;
     }
   }
-  if (collapsesToA(scope, kind)) {
+  if (collapsesToA(scope, kind, operation)) {
     clusters = scope.clusters ? {A: scope.clusters.A} : undefined;
   }
 

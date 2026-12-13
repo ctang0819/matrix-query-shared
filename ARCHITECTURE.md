@@ -95,7 +95,8 @@ The unified target profiles are:
 `target.profile` selects the hospital. `cluster` and `envCode` must agree when
 both are accepted by that operation. SQL, MQ, and monitoring identifiers are
 independent. HBOS and Tongde SQL scopes are fixed. For Fuyang, SQL and MQ are
-limited to A, while logs, trace and Arthas accept A/B. Pod discovery uses the
+limited to A, while logs, trace, Arthas and `incident_investigate` (whose
+cluster comparison resolves each cluster) accept A/B. Pod discovery uses the
 hospital monitoring namespace scope: `monitor_pods` maps `cluster` A/B to the
 `fygs-prd` / `fygs-prd-clusterb` namespaces automatically, and an omitted
 cluster keeps manual `namespace` mode for the remaining namespaces. Wanzai and

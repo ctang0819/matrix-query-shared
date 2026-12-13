@@ -83,7 +83,7 @@ function legacyResolveTarget(input, operation, defaultEnv) {
     mappedInput = config.clusters && Object.keys(config.clusters).find(key => config.clusters[key] === envCode);
     mappedInput = clusters[mappedInput] || envCode;
   }
-  if ((sql && config.fixedSql) || (profile === 'fygs' && !trace && !podAccess &&
+  if ((sql && config.fixedSql) || (profile === 'fygs' && operation !== 'incident_investigate' && !trace && !podAccess &&
       operation !== 'logs' && operation !== 'log_stores') || profile === 'hbos') {
     clusters = config.clusters ? {A: config.clusters.A} : undefined;
   }
@@ -99,7 +99,7 @@ function legacyResolveTarget(input, operation, defaultEnv) {
 }
 
 const operations = [
-  'targets', 'capabilities', 'health', 'pod_candidates', 'incident_investigate', 'diagnosis_replay',
+  'targets', 'capabilities', 'health', 'pod_candidates', 'incident_investigate', 'diagnosis_archive', 'diagnosis_replay',
   'envs', 'instances', 'databases', 'tables', 'fields', 'query', 'describe_table',
   'find_databases', 'find_tables', 'locate_table', 'inspect_table',
   'warm_metadata_cache', 'clear_metadata_cache',
@@ -171,4 +171,14 @@ test('resolveTarget rejects malformed targets before touching profile rules', ()
     assert.equal(expected.err?.code, 'INVALID_TARGET', `${JSON.stringify(input)} keeps rejecting`);
     assert.deepEqual(actual, expected);
   }
+});
+test('fygs incident_investigate resolves A/B so cluster comparison can run', () => {
+  assert.deepEqual(resolveTarget({profile: 'fygs'}, 'incident_investigate'),
+    {profile: 'fygs', envCode: 'fygs-prd', cluster: 'A'});
+  assert.deepEqual(resolveTarget({profile: 'fygs', cluster: 'B'}, 'incident_investigate'),
+    {profile: 'fygs', envCode: 'fygs-prd-clusterb', cluster: 'B'});
+  assert.deepEqual(resolveTarget({profile: 'fygs', envCode: 'fygs-prd-clusterb'}, 'incident_investigate'),
+    {profile: 'fygs', envCode: 'fygs-prd-clusterb', cluster: 'B'});
+  // Other fygs operations keep their collapse-to-A semantics.
+  assert.throws(() => resolveTarget({profile: 'fygs', cluster: 'B'}, 'tables'), error => error.code === 'OUT_OF_SCOPE');
 });
