@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
+import { defaultArchiveDir } from './matrix-home.mjs';
 
 export const archiveDescription = '仅在用户明确要求归档时调用。按本次排查返回的 archiveCallId 保存本机 JSON。可补充采集阶段及影响后续判断的关键证据。';
 
@@ -73,7 +73,7 @@ export function createDiagnosisArchive() {
     const selected = [...selectedIds].map(id => calls.get(id)).sort((a, b) => a.sequence - b.sequence)
       .map(entry => ({...entry, result: compactResult(entry.result)}));
     const directory = path.resolve(process.env.MATRIX_DIAGNOSIS_ARCHIVE_DIR ||
-      path.join(homedir(), '.codex', 'matrix-query', 'diagnosis-archives'));
+      defaultArchiveDir());
     const archiveId = randomUUID();
     const filePath = path.join(directory, archiveId + '.json');
     const temporary = filePath + '.tmp';

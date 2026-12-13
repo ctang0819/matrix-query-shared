@@ -160,14 +160,30 @@ active calls; it is `unref`'d so it cannot keep the host process alive. Provider
 stats track `active` calls and `lastUsedAt`, and a stale `onclose` handler cannot
 delete a replacement backend for the same profile.
 
-Qoder loads a thin bridge at
-`~/.qoder/plugins/cache/local/matrix-query/0.1.0/scripts/launch.mjs`, not the
-shared `scripts/launch.mjs`. The bridge switches to the shared runtime, applies
-`umask 077`, sets `MATRIX_CACHE_*_TTL_HOURS=24` and `MATRIX_PREWARM=true`, then
-imports `matrix-unified-server.mjs`. The shared `scripts/launch.mjs` now also
-defaults the metadata TTL to 24 hours; only prewarm stays off unless the host
-overrides it. The earlier `0` (never expire) default let production schema edits
-stay invisible until someone passed `refresh: true` by hand.
+Hosts load a thin bridge that resolves the runtime home instead of assuming one:
+`MATRIX_HOME`, then `~/.matrix-query` (new layout), then the legacy
+`~/.codex/matrix-query-shared`. The new layout separates `runtime/` (replaceable
+code) from `config/`, `cache/`, `archives/` and `state/`; the legacy layout keeps
+code and config side by side. Qoder loads
+`~/.qoder/plugins/cache/local/matrix-query/<version>/scripts/launch.mjs`, Codex
+loads the bridge shipped in the marketplace plugin, and DSH runs
+`~/.dsh/plugins/matrix-query/unified/start-matrix-mcp.sh` (template at
+`scripts/dsh-launcher-template.sh`). All three accept `MATRIX_HOME`, prefer the
+new layout and fall back to the legacy tree. Qoder additionally sets
+`MATRIX_CACHE_*_TTL_HOURS=24` and `MATRIX_PREWARM=true`; the shared
+`scripts/launch.mjs` defaults the metadata TTL to 24 hours, and only prewarm
+stays off unless the host overrides it. The earlier `0` (never expire) default
+let production schema edits stay invisible until someone passed `refresh: true`
+by hand.
+
+`scripts/migrate-runtime-home.mjs` copies (never moves) the legacy runtime,
+config, per-profile caches, diagnosis archives and usage log into `MATRIX_HOME`,
+rewrites `cacheDir` values that pointed inside the legacy tree, and writes
+`.migrated-from-codex`. Re-runs are no-ops; the legacy directory stays intact,
+and starting a host with `MATRIX_HOME=~/.codex/matrix-query-shared` rolls it
+back. `scripts/matrix-home.mjs` is the single resolver used by the runtime
+(`profile-store`, `matrix-cache-paths`, archive and telemetry paths), so no
+module keeps its own default.
 
 DSH resolves the same runtime through a thin shim at
 `~/.dsh/plugins/matrix-query/unified/start-matrix-mcp.sh`; it locates node, checks
@@ -630,10 +646,11 @@ environment is out of scope.
 - Profile files, session cache files, metadata shards, lock files, and diagnosis
   archives are written with mode `0600`; their directories are created with
   mode `0700`. The Qoder bridge additionally applies `umask 077`.
-- Every unified-layer tool call appends one local telemetry line (`work/usage.jsonl`,
-  rotated at 2 MB, `MATRIX_USAGE_LOG` overrides the path) containing only the
-  tool name, profile, error flag, error code and duration. No arguments, no
-  business data, no network transmission; `MATRIX_USAGE_TELEMETRY=0` disables
+- Every unified-layer tool call appends one local telemetry line
+  (`${MATRIX_HOME}/state/usage.jsonl` in the new layout, `work/usage.jsonl` in the
+  legacy one; rotated at 2 MB, `MATRIX_USAGE_LOG` overrides the path) containing
+  only the tool name, profile, error flag, error code and duration. No arguments,
+  no business data, no network transmission; `MATRIX_USAGE_TELEMETRY=0` disables
   it and test-preloaded servers never record. `scripts/usage-report.mjs`
   aggregates the file into per-tool call/error/latency statistics.
 
@@ -641,6 +658,10 @@ environment is out of scope.
 
 | Variable | Default | Effect |
 | --- | --- | --- |
+| `MATRIX_HOME` | `~/.matrix-query` when present, else legacy `~/.codex/matrix-query-shared`, else `~/.matrix-query` | Root of the runtime and data. Explicit values always win, even when the path does not exist yet. |
+| `MATRIX_CONFIG_PATH` | `${MATRIX_HOME}/config/profiles.json` | Override the profile file (tests and stand-alone runs). |
+| `MATRIX_USAGE_LOG` | `${MATRIX_HOME}/state/usage.jsonl` (legacy: `work/usage.jsonl`) | Local telemetry target. |
+| `MATRIX_MIGRATE_SOURCE` | `~/.codex/matrix-query-shared` | Source for `scripts/migrate-runtime-home.mjs`. |
 | `MATRIX_PROFILE_ID`, `MATRIX_TOOL_PREFIX`, `MATRIX_CACHE_DIR` | Set by launcher | Profile identity, tool prefix, and cache directory for the child server. |
 | `MATRIX_PREWARM` | `false` in the shared launcher; `true` in the Qoder bridge, the Codex marketplace bridge and the DSH launcher | Start background `envs`, `log_stores` and `monitor_clusters` probes per profile on capabilities. Measured effect: the first investigation after a capabilities call drops from a 1469 ms median to 345 ms, because the session and the log-platform and Grafana host connections are already warm. An explicit host value always wins. |
 | `MATRIX_BACKEND_IDLE_MINUTES` | `120` | Close idle child providers; `0` disables eviction. |
@@ -697,6 +718,9 @@ scope validation, adapter route, and runtime implementation must agree.
 ## 14. Important Source Files
 
 - Unified routing: `scripts/matrix-unified-server.mjs`
+- Runtime home resolution: `scripts/matrix-home.mjs`
+- Legacy home migration: `scripts/migrate-runtime-home.mjs`
+- DSH launcher template: `scripts/dsh-launcher-template.sh`
 - Unified result projections: `scripts/matrix-unified-result.mjs`
 - Investigation findings: `scripts/matrix-findings.mjs`
 - Target rules: `scripts/matrix-unified-targets.mjs`

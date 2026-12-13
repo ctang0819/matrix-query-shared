@@ -3,13 +3,24 @@
 //   dist/matrix-query-plugin-v<version>.zip
 // Contents: runtime/ (shared engine incl. node_modules), plugin/ (Codex +
 // Qoder manifests, skills, bridge), install.sh, README.md.
-import { cp, mkdir, rm, readFile, writeFile, stat } from 'node:fs/promises';
+import { cp, mkdir, readdir, rm, readFile, writeFile, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const run = promisify(execFile);
+
+function compareVersions(a, b) {
+  const left = a.split(/[.+-]/).map(part => Number(part) || 0);
+  const right = b.split(/[.+-]/).map(part => Number(part) || 0);
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const diff = (left[i] || 0) - (right[i] || 0);
+    if (diff) return diff;
+  }
+  return 0;
+}
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const STAGING = path.join(DIST, 'staging');
@@ -23,7 +34,10 @@ async function copyDir(source, target) {
   await cp(source, target, { recursive: true });
 }
 
-const manifest = JSON.parse(await readFile(path.join(ROOT, 'marketplace/plugins/matrix-query/.codex-plugin/plugin.json'), 'utf8'));
+const manifestRel = ['.codex-plugin/plugin.json', '.qoder-plugin/plugin.json']
+  .find(rel => existsSync(path.join(ROOT, 'marketplace/plugins/matrix-query', rel)));
+if (!manifestRel) throw new Error('marketplace/plugins/matrix-query has no plugin manifest');
+const manifest = JSON.parse(await readFile(path.join(ROOT, 'marketplace/plugins/matrix-query', manifestRel), 'utf8'));
 const version = manifest.version;
 const zipName = `matrix-query-plugin-v${version}.zip`;
 
@@ -47,10 +61,19 @@ if (await exists(path.join(ROOT, 'node_modules'))) {
 const pluginDir = path.join(STAGING, 'plugin/matrix-query');
 await copyDir(path.join(ROOT, 'marketplace/plugins/matrix-query'), pluginDir);
 // Qoder manifest mirrors the installed cache copy (authoritative bridge).
-await mkdir(path.join(pluginDir, '.qoder-plugin'), { recursive: true });
-await copyDir(path.join(process.env.HOME + '/.qoder/plugins/cache/local/matrix-query/0.1.0/.qoder-plugin/plugin.json'), path.join(pluginDir, '.qoder-plugin/plugin.json'));
-await copyDir(process.env.HOME + '/.qoder/plugins/cache/local/matrix-query/0.1.0/mcp.json', path.join(pluginDir, 'mcp.json'));
-await copyDir(process.env.HOME + '/.qoder/plugins/cache/local/matrix-query/0.1.0/scripts/launch.mjs', path.join(pluginDir, 'scripts/launch.mjs'));
+const qoderCacheRoot = path.join(process.env.HOME + '/.qoder/plugins/cache/local/matrix-query');
+const qoderVersion = (await readdir(qoderCacheRoot, { withFileTypes: true }))
+  .filter(entry => entry.isDirectory())
+  .map(entry => entry.name)
+  .sort(compareVersions)
+  .pop();
+if (qoderVersion) {
+  const qoderDir = path.join(qoderCacheRoot, qoderVersion);
+  await mkdir(path.join(pluginDir, '.qoder-plugin'), { recursive: true });
+  await copyDir(path.join(qoderDir, '.qoder-plugin/plugin.json'), path.join(pluginDir, '.qoder-plugin/plugin.json'));
+  await copyDir(path.join(qoderDir, 'mcp.json'), path.join(pluginDir, 'mcp.json'));
+  await copyDir(path.join(qoderDir, 'scripts/launch.mjs'), path.join(pluginDir, 'scripts/launch.mjs'));
+}
 
 // 3. Installer, Codex marketplace layout and README at the zip root.
 await copyDir(path.join(ROOT, 'scripts/install-template.sh'), path.join(STAGING, 'install.sh'));

@@ -1,20 +1,20 @@
 import { readdir, stat } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveMatrixHome } from "./matrix-home.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
+const LAYOUT = resolveMatrixHome();
 
 const PLUGIN_CACHE_ROOT = path.dirname(ROOT_DIR);
 
-export const CACHE_DIR =
-  process.env.MATRIX_CACHE_DIR || path.join(homedir(), ".codex", "matrix-query", "cache");
+export const CACHE_DIR = process.env.MATRIX_CACHE_DIR || LAYOUT.cacheRoot;
 export const METADATA_CACHE_PATH = path.join(CACHE_DIR, "matrix-metadata-cache.json");
 export const SESSION_CACHE_PATH = path.join(CACHE_DIR, "matrix-session-cache.json");
 
 export async function findLegacyCacheFiles(fileName) {
-  if (process.env.MATRIX_CACHE_DIR) {
+  if (process.env.MATRIX_CACHE_DIR || !LAYOUT.legacyLayout) {
     return [];
   }
   try {

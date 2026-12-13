@@ -55,7 +55,7 @@ All seven Matrix profiles start the same MCP server implementation from `scripts
 
 Run `node scripts/config-ui-server.mjs` and open `http://127.0.0.1:4178` to manage endpoints, environment and default targets, credentials, proxies, search instance scopes, and cache directories. Metadata caching is configurable per type; the shared runtime defaults to no expiry, while the Qoder bridge sets a 24-hour TTL. The Cache page exposes one button to refresh all visible environments, instances, databases, and tables. Environment options are loaded from the selected endpoint; choosing an environment loads its instances, and choosing an instance loads its databases. Profiles are bound to one of the seven entrypoint slots. Slots are entrypoint bindings, not separate implementations. Restart the affected plugin after changing its assignment or connection settings.
 
-Profiles are stored at `config/profiles.json` with mode `0600`. Password fields are write-only in the UI: stored values are never returned by the configuration API. Each profile has its own metadata and session cache directory.
+The runtime home resolves `MATRIX_HOME`, then `~/.matrix-query` (new layout: `runtime/` plus `config/`, `cache/`, `archives/`, `state/`), then the legacy `~/.codex/matrix-query-shared`. `scripts/migrate-runtime-home.mjs` copies legacy data into the new home, rewrites legacy `cacheDir` values, and leaves the source intact for rollback. Profiles are stored at `${MATRIX_HOME}/config/profiles.json` with mode `0600`. Password fields are write-only in the UI: stored values are never returned by the configuration API. Each profile has its own metadata and session cache directory.
 
 ## Runtime
 

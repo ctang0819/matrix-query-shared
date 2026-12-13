@@ -1,9 +1,8 @@
-import { appendFile, rename, stat } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { appendFile, mkdir, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { resolveMatrixHome } from './matrix-home.mjs';
 
-const WORK_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'work');
-export const USAGE_PATH = process.env.MATRIX_USAGE_LOG || path.join(WORK_DIR, 'usage.jsonl');
+export const USAGE_PATH = process.env.MATRIX_USAGE_LOG || resolveMatrixHome().usagePath;
 const ROTATE_BYTES = 2_000_000;
 let disabled = process.env.MATRIX_USAGE_TELEMETRY === '0' || process.env.MATRIX_UNIFIED_TEST_PRELOAD !== undefined;
 
@@ -22,6 +21,7 @@ export async function recordUsage({tool, profile, isError, errorCode, durationMs
       ...(profile ? {profile} : {}), isError: Boolean(isError),
       ...(errorCode ? {errorCode} : {}), durationMs: Math.round(durationMs),
     }) + '\n';
+    await mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
     await appendFile(filePath, line, {mode: 0o600});
   } catch {
     disabled = true;

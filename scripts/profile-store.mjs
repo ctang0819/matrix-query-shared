@@ -1,11 +1,9 @@
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolveMatrixHome } from "./matrix-home.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const PROFILE_PATH = path.join(ROOT, "config", "profiles.json");
-const DEFAULT_CACHE_ROOT = path.join(os.homedir(), ".codex", "matrix-query", "cache");
+const LAYOUT = resolveMatrixHome();
+export const PROFILE_PATH = process.env.MATRIX_CONFIG_PATH || LAYOUT.configPath;
 
 export async function readSettings() {
   try {
@@ -52,5 +50,5 @@ export async function saveProfiles(profiles, slots = {}) {
 }
 
 export function defaultCacheDir(id) {
-  return path.join(DEFAULT_CACHE_ROOT, id);
+  return path.join(LAYOUT.cacheRoot, id);
 }

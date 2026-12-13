@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { saveProfiles } from "./profile-store.mjs";
 
-const cacheRoot = path.join(os.homedir(), ".codex", "matrix-query");
+const cacheRoot = path.join(os.homedir(), ".matrix-query", "cache");
 const pluginRoot = path.join(os.homedir(), ".codex", "plugins", "cache");
 const hnxkRoot = path.join(pluginRoot, "personal", "matrix-query-hnxk", "0.1.0+codex.20260711140328");
 const wzRoot = path.join(pluginRoot, "personal", "matrix-query-wz", "0.1.0+codex.20260711140328");
@@ -63,7 +63,7 @@ const profiles = {
     defaultInstanceId: 8,
     credentials: zyCredentials,
     proxy: {},
-    cacheDir: path.join(os.homedir(), ".codex", "matrix-query-zy", "cache"),
+    cacheDir: path.join(cacheRoot, "zy"),
     metadataTtlHours: 0,
     clusterProperty: "mysql",
     aliasesFile: null,

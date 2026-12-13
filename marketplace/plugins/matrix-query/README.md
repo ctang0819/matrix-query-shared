@@ -27,7 +27,7 @@ sh install.sh
 
 `install.sh` 会：
 
-1. 把共享运行时装到 `~/.codex/matrix-query-shared`（已有安装只更新代码，**凭据与缓存保留**）
+1. 把共享运行时装到 `${MATRIX_HOME:-~/.matrix-query}/runtime`（已有安装只更新代码，**凭据与缓存保留**）；检测到旧版 `~/.codex/matrix-query-shared` 时会提示迁移
 2. 注册 Codex 本地插件市场并安装插件（无 codex CLI 时跳过）
 3. 打开配置向导 `http://127.0.0.1:4178/wizard`
 
@@ -35,7 +35,7 @@ sh install.sh
 
 ## 首次配置
 
-向导四步：选择医院 → 填 Matrix 账号密码（可选代理）→ 测试连接 → 保存。凭据只存在本机 `~/.codex/matrix-query-shared/config/profiles.json`（权限 0600），不随查询外泄。保存后重启 Qoder/Codex 生效。
+向导四步：选择医院 → 填 Matrix 账号密码（可选代理）→ 测试连接 → 保存。凭据只存在本机 `${MATRIX_HOME:-~/.matrix-query}/config/profiles.json`（权限 0600），不随查询外泄。保存后重启 Qoder/Codex 生效。
 
 已配置的医院随时可重跑向导更新凭据；已填内容会自动带出，密码留空表示保持不变。
 
@@ -60,9 +60,10 @@ sh install.sh
 ## 更新与卸载
 
 - 更新：用新 zip 重跑 `install.sh`（凭据保留），重启宿主
-- 卸载：`codex plugin remove matrix-query`；Qoder 在设置里停用；删除 `~/.codex/matrix-query-shared` 清掉全部本地数据
+- 旧版迁移：`node ${MATRIX_HOME:-~/.matrix-query}/runtime/scripts/migrate-runtime-home.mjs`（复制不删除，旧目录可回滚；回滚时以 `MATRIX_HOME=~/.codex/matrix-query-shared` 启动宿主）
+- 卸载：`codex plugin remove matrix-query`；Qoder 在设置里停用；删除 `${MATRIX_HOME:-~/.matrix-query}` 清掉全部本地数据
 
 ## 故障排查
 
-- 连接失败：跑 `sh install.sh --runtime-only` 后执行 `node ~/.codex/matrix-query-shared/scripts/config-ui-server.mjs`，在向导/管理页重新测试连接
+- 连接失败：跑 `sh install.sh --runtime-only` 后执行 `node ${MATRIX_HOME:-~/.matrix-query}/runtime/scripts/config-ui-server.mjs`，在向导/管理页重新测试连接
 - 工具行为疑问：`matrix_health` 检查适配器与认证状态；`matrix_capabilities` 查看该医院实际可用的工具
