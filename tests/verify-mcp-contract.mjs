@@ -48,12 +48,13 @@ for (const [prefix, script, args, cwd] of entrypoints) {
     assert(inspection.inputSchema.required.includes('keyword'));
     const query = tools.find(tool => tool.name === `${prefix}_matrix_query`);
     assert(query.inputSchema.required.includes('sql'));
-    assert.equal(names.has(`${prefix}_matrix_incident_investigate`), prefix === 'yh');
-    if (prefix === 'yh') {
-      const incident = tools.find(tool => tool.name === 'yh_matrix_incident_investigate');
+    assert.equal(names.has(`${prefix}_matrix_incident_investigate`), ['yh', 'fygs', 'td'].includes(prefix));
+    if (['yh', 'fygs', 'td'].includes(prefix)) {
+      const incident = tools.find(tool => tool.name === `${prefix}_matrix_incident_investigate`);
       assert.equal(incident.annotations.readOnlyHint, true);
       const invalid = await client.callTool({ name: incident.name, arguments: {} });
       assert.equal(invalid.structuredContent.error.code, 'INCIDENT_SCOPE_REQUIRED');
+      assert.equal(names.has(`${prefix}_matrix_deployments`), true);
     }
     if (prefix === 'fygs') {
       assert.equal(manifest.targets.trace.clusters.B, 'fygs-prd-clusterb');

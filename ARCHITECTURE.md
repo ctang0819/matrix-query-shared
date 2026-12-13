@@ -86,8 +86,8 @@ The unified target profiles are:
 | --- | --- | --- | --- |
 | `yh` | `yhyy` | A=`yhyy`, B=`yhyy-clusterb` | Full SQL, logs, trace, MQ, monitoring, Pod/Arthas, deployments, incident workflow. |
 | `hbos` | `hbos-test` | Fixed | SQL, logs, trace, MQ, monitoring, Pod/Arthas. |
-| `fygs` | `fygs-prd` | A=`fygs-prd`, B=`fygs-prd-clusterb` | SQL and MQ are A-only. Logs, trace and Arthas support A/B. Pod discovery uses hospital monitoring scope. |
-| `td` | `apps` | A=`apps`, B=`apps-clusterb` | SQL, logs, trace, MQ, Pod/Arthas. MQ uses `middleware` and `middleware-clusterb`. |
+| `fygs` | `fygs-prd` | A=`fygs-prd`, B=`fygs-prd-clusterb` | SQL and MQ are A-only (cluster-B incident runs report MQ as unsupported). Logs, trace, Arthas, Pod monitoring and the deep incident workflow support A/B. Deployments are verified. |
+| `td` | `apps` | A=`apps`, B=`apps-clusterb` | SQL, logs, trace, MQ, Pod/Arthas. MQ uses `middleware` and `middleware-clusterb`; the deep incident workflow maps the app environment onto the MQ environment automatically. Deployments are verified. |
 | `zy` | `zy-prd` | Publish A/B for logs | SQL and other registered tools use the shared runtime. Logs bypass the child Provider and use the local Publish SSH reader. Pod tools are excluded. |
 | `wz` | `wzyy-prd` | Logs A=`wzyy-prd`, B=`wzyy-prd-clusterb` | Shared runtime. SQL still uses the profile default environment. |
 | `hnxk` | `hnxk` | Logs and RocketMQ A/B | Logs use A=`hnxk`, B=`hnxk-clusterb`. MQ calls use a dedicated Hunan console adapter because its API differs from the normal Matrix MQ API. |

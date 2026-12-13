@@ -259,7 +259,7 @@
   },
   {
    "name": "yh_matrix_deployments",
-   "description": "分页查询余杭指定应用的发布记录，返回时间、版本和发布状态。默认 A 集群。",
+   "description": "分页查询余杭一院指定应用的发布记录，返回时间、版本和发布状态。默认 A 集群。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -6222,6 +6222,55 @@
    }
   },
   {
+   "name": "fygs_matrix_deployments",
+   "description": "分页查询富阳骨伤指定应用的发布记录，返回时间、版本和发布状态。默认 A 集群。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "cluster": {
+      "type": "string",
+      "enum": [
+       "A",
+       "B"
+      ]
+     },
+     "envCode": {
+      "type": "string",
+      "enum": [
+       "fygs-prd",
+       "fygs-prd-clusterb"
+      ]
+     },
+     "pageIndex": {
+      "default": 1,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000
+     },
+     "pageSize": {
+      "default": 10,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+     }
+    },
+    "required": [
+     "appCode"
+    ],
+    "$schema": "http://json-schema.org/draft-07/schema#"
+   }
+  },
+  {
    "name": "fygs_matrix_describe_table",
    "description": "Describe a Matrix table with field metadata and an optional small sample of rows. Scope: 富阳骨伤生产A集群 MySQL.",
    "annotations": null,
@@ -6617,6 +6666,116 @@
     "required": [
      "keyword"
     ],
+    "$schema": "http://json-schema.org/draft-07/schema#"
+   }
+  },
+  {
+   "name": "fygs_matrix_incident_investigate",
+   "description": "富阳骨伤只读故障排查。按应用、Pod、traceId、Topic、日志关键词或明确时间段关联日志、链路、MQ 和 Pod 监控，返回北京时间线及各来源的覆盖状态。订单号可作为日志关键词。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "includeDeployments": {
+      "default": false,
+      "description": "有 appCode 时附带最近 5 条发布记录。",
+      "type": "boolean"
+     },
+     "followTraces": {
+      "default": false,
+      "description": "跟随日志里的 traceId 取 1 条链路摘要。默认 false：日志与 Pod 立即返回，链路按 nextActions 单独调用。",
+      "type": "boolean"
+     },
+     "compareClusters": {
+      "default": false,
+      "description": "在相同时间段分别查询 A/B 集群。省略 cluster、envCode、mqInstanceId。",
+      "type": "boolean"
+     },
+     "cluster": {
+      "type": "string",
+      "enum": [
+       "A",
+       "B"
+      ]
+     },
+     "envCode": {
+      "type": "string",
+      "enum": [
+       "fygs-prd",
+       "fygs-prd-clusterb"
+      ]
+     },
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "podName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "traceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "keyword": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "topicName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "msgId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "indexMode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "mqInstanceId": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       }
+      ]
+     },
+     "startTime": {
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "endTime": {
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "lastMinutes": {
+      "default": 5,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60
+     }
+    },
     "$schema": "http://json-schema.org/draft-07/schema#"
    }
   },
@@ -9127,6 +9286,55 @@
    }
   },
   {
+   "name": "td_matrix_deployments",
+   "description": "分页查询同德医院指定应用的发布记录，返回时间、版本和发布状态。默认 A 集群。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "cluster": {
+      "type": "string",
+      "enum": [
+       "A",
+       "B"
+      ]
+     },
+     "envCode": {
+      "type": "string",
+      "enum": [
+       "apps",
+       "apps-clusterb"
+      ]
+     },
+     "pageIndex": {
+      "default": 1,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000
+     },
+     "pageSize": {
+      "default": 10,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+     }
+    },
+    "required": [
+     "appCode"
+    ],
+    "$schema": "http://json-schema.org/draft-07/schema#"
+   }
+  },
+  {
    "name": "td_matrix_describe_table",
    "description": "Describe a Matrix table with field metadata and an optional small sample of rows. Scope: 同德医院 apps MySQL.",
    "annotations": null,
@@ -9522,6 +9730,116 @@
     "required": [
      "keyword"
     ],
+    "$schema": "http://json-schema.org/draft-07/schema#"
+   }
+  },
+  {
+   "name": "td_matrix_incident_investigate",
+   "description": "同德医院只读故障排查。按应用、Pod、traceId、Topic、日志关键词或明确时间段关联日志、链路、MQ 和 Pod 监控，返回北京时间线及各来源的覆盖状态。订单号可作为日志关键词。",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   },
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "includeDeployments": {
+      "default": false,
+      "description": "有 appCode 时附带最近 5 条发布记录。",
+      "type": "boolean"
+     },
+     "followTraces": {
+      "default": false,
+      "description": "跟随日志里的 traceId 取 1 条链路摘要。默认 false：日志与 Pod 立即返回，链路按 nextActions 单独调用。",
+      "type": "boolean"
+     },
+     "compareClusters": {
+      "default": false,
+      "description": "在相同时间段分别查询 A/B 集群。省略 cluster、envCode、mqInstanceId。",
+      "type": "boolean"
+     },
+     "cluster": {
+      "type": "string",
+      "enum": [
+       "A",
+       "B"
+      ]
+     },
+     "envCode": {
+      "type": "string",
+      "enum": [
+       "apps",
+       "apps-clusterb"
+      ]
+     },
+     "appCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "podName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "traceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "keyword": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "topicName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "msgId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "indexMode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "mqInstanceId": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       }
+      ]
+     },
+     "startTime": {
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "endTime": {
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "lastMinutes": {
+      "default": 5,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60
+     }
+    },
     "$schema": "http://json-schema.org/draft-07/schema#"
    }
   },

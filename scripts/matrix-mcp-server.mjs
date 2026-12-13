@@ -20,8 +20,8 @@ import { MatrixQueryError } from "./matrix-client.mjs";
 import { HBOS_TEST, scopeHbosClient } from "./matrix-hbos-scope.mjs";
 import { FYGS_PRODUCTION_A, scopeFygsClient, registerFygsLogTools, registerFygsTraceTools } from "./matrix-fygs-scope.mjs";
 import { registerMonitorTools, monitorResources } from "./matrix-monitor.mjs";
-import { registerYhDeploymentsTool } from "./matrix-yh-deployments.mjs";
-import { registerYhIncidentTool } from "./matrix-yh-incident.mjs";
+import { registerDeploymentsTool } from "./matrix-deployments.mjs";
+import { registerIncidentTool } from "./matrix-incident.mjs";
 import { registerArthasTools, registerPodTools, runPodShellCommand } from "./matrix-arthas.mjs";
 import { registerHnxkMqTools } from "./matrix-hnxk-mq.mjs";
 import { buildCapabilityManifest } from "./matrix-capabilities.mjs";
@@ -400,8 +400,6 @@ const registerSafeTool = (name, definition, handler) =>
 
 // Log APIs are verified on the Yuhang endpoint only. Do not expose them on other slots.
 if (TOOL_PREFIX === "yh") {
-  registerYhDeploymentsTool(server, { z, makeClient, toolResult, errorResult });
-  registerYhIncidentTool(server, { z, makeClient, toolResult, errorResult });
   registerMqTools(server, { z, makeClient, toolResult, errorResult });
   const logTarget = {
     cluster: z.enum(["A", "B"]).optional().describe("余杭日志集群，默认 A。A=yhyy，B=yhyy-clusterb"),
@@ -527,6 +525,13 @@ if (TOOL_PREFIX !== "zy") {
 if (HBOS_SLOT) registerHbosOpsTools(server, { z, makeClient, toolResult, errorResult });
 
 if (TD_SLOT) registerTdTools(server, { z, makeClient, toolResult, errorResult });
+
+// The deep incident workflow and the deployRecord source are verified on these
+// hospital endpoints; other slots keep the lighter unified fallback.
+if (["yh", "fygs", "td"].includes(TOOL_PREFIX)) {
+  registerDeploymentsTool(server, { z, makeClient, toolResult, errorResult, profile: TOOL_PREFIX });
+  registerIncidentTool(server, { z, makeClient, toolResult, errorResult, profile: TOOL_PREFIX });
+}
 
 if (HNXK_SLOT) registerHnxkMqTools(server, { z, proxy: (await getProfile(PROFILE_ID)).proxy });
 

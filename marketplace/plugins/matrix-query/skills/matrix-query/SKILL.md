@@ -25,6 +25,8 @@ description: 统一查询余杭一院、HBOS 测试、富阳骨伤、同德、�
 
 `matrix_investigate` 默认并行查日志、错误分布（log_stats）、最慢错误链路（无 traceId 时 trace_search）、MQ 与 Pod，来源与覆盖状态逐个列出；`coverage.errorTraceCandidates` 是窗口内的错误链路总数。日志里的 traceId 不会自动跟随：需要链路摘要时传 `followTraces: true`（最多 1 条），或按 `nextActions` 里的 `matrix_trace` 指定某条调用——只有确知要看哪条链路时才值得付这次往返。`findings` 按归一化签名聚合 ERROR/FATAL，并列出重启、积压与失败轨迹；它是 `sources` 里已有证据的复述，`sources` 失败时不会凭空产生结论，空数组表示本次范围内没有异常行。`coverage.reasons` 说明 `complete` 为 false 的原因：`logs_paginated` 只是日志列表按 limit 截断（结合 `hasMore`/`nextOffset` 继续翻），`source_error`/`source_unsupported` 才是证据来源失败或未接入。`nextActions` 只列出该连接真正支持的调用，`traceCandidates` 只统计可用的 traceId（日志平台把整段载荷塞进 traceId 时不会当作链路去查）；`logRowsWithoutMessage` 表示该日志平台的返回行没有 message 字段，此时 `findings` 为空是数据形态而非查询失败。
 
+余杭、富阳、同德走深度排查编排：自动从日志行提取 Topic+msgId 追最多 2 条 MQ 消息轨迹（含消费异常 `mq_track_error`）、订阅积压 `mq_backlog` 与 Pod 重启 `pod_restarts` 专项 findings，`includeDeployments: true` 时关联最近 5 条发布记录（窗口内的发布进入时间线，用于发版回归判断）。其余医院走轻量回退流程。富阳 MQ 仅 A：B 集群排查时 MQ 源标记为 `unsupported`，`complete` 相应为 false。`matrix_deployments` 同样支持余杭、富阳、同德。
+
 ## 链路详情
 
 统一 `matrix_trace` 支持 `summary`（错误节点、最慢节点、服务统计）、`focused`（`focus` 精确匹配节点 id、serviceCode 或 endpointName，返回原始节点字段）和 `full`（默认，原有完整树）。`limit` 限制列表展示数量，检查 `summary.omitted`。日志和链路结果的 `evidence.timing` 会区分适配器启动、认证、Provider 往返、Matrix 请求和结果处理耗时。节点持续时间可重叠，`observedWindowMs` 是返回节点的时间跨度，不能累加节点持续时间推断关键路径。

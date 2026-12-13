@@ -13,6 +13,7 @@ import { analyzeTrace } from './matrix-trace-analysis.mjs';
 import { elapsedMs } from './matrix-query-timing.mjs';
 import { annotateUnsearchedAllowlist, summarizeMqCluster } from './matrix-unified-result.mjs';
 import { deriveFindings, logLevelCounts } from './matrix-findings.mjs';
+import { INCIDENT_PROFILES } from './matrix-incident.mjs';
 import { recordUsage } from './matrix-usage.mjs';
 
 const archive = createDiagnosisArchive();
@@ -507,7 +508,7 @@ async function investigate(target, args, signal, backend) {
   if (compareClusters && (target.cluster || target.envCode)) fail('TARGET_CONFLICT', 'A/B 对比时请省略单集群和环境码。');
   const range = buildLogRequest({startTime: args.startTime, endTime: args.endTime, lastMinutes: args.lastMinutes});
   if (Number(range.endTime) - Number(range.startTime) > 3600) fail('INCIDENT_WINDOW_TOO_LARGE', '一次排查最多一小时。');
-  if (profile === 'yh') return invoke('incident_investigate', target, args, signal, backend);
+  if (INCIDENT_PROFILES.includes(profile)) return invoke('incident_investigate', target, args, signal, backend);
   if (compareClusters && !profiles[profile].clusters?.B) fail('OUT_OF_SCOPE', '当前排查流程未接入该连接的 A/B 环境。');
   const window = {startTime: range.startTime, endTime: range.endTime, timezone: 'Asia/Shanghai'};
   const scopes = compareClusters ? ['A', 'B'].map(cluster => ({profile, cluster})) : [target];

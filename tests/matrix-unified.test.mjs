@@ -131,6 +131,11 @@ test('one MCP selects all seven connectors and rejects unsupported routes before
     const wrongEnv = await call('logs', {target: {profile: 'hbos', envCode: 'yhyy'}});
     assert.equal(wrongEnv.structuredContent.error.code, 'OUT_OF_SCOPE');
     assert.equal(wrongEnv.structuredContent.evidence.source, 'unified-router');
+    // Fuyang routes to the deep incident workflow: even with the offline guard
+    // failing before authentication, the evidence names the child tool instead
+    // of the unified-router fallback.
+    const fygsInvestigation = await call('investigate', {target: fygsB, keyword: 'offline-fixture'});
+    assert.equal(fygsInvestigation.structuredContent.evidence.source, 'fygs_matrix_incident_investigate');
     const missing = await call('deployments', {target: {profile: 'hbos'}, appCode: 'hbos-mc'});
     assert.equal(missing.structuredContent.status, 'unsupported');
     const zyPod = await call('logs', {target: {profile: 'zy', cluster: 'A'}, appCode: 'adb-service', podName: 'pod-1'});

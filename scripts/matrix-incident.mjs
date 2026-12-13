@@ -5,10 +5,9 @@ import { monitorResources } from './matrix-monitor.mjs';
 import { traceApi, searchTraces } from './matrix-traces.mjs';
 import { analyzeTrace } from './matrix-trace-analysis.mjs';
 import { logErrorFindings, logLevelCounts } from './matrix-findings.mjs';
-import { queryYhDeployments } from './matrix-yh-deployments.mjs';
+import { queryDeployments } from './matrix-deployments.mjs';
+import { scopes } from './matrix-unified-targets.mjs';
 
-const TOOL = 'yh_matrix_';
-const ENDPOINT = 'http://matrix.hzyhyy.cn';
 const MAX_FOLLOWUPS = 2;
 // One followed trace is enough to show where the time went; a second costs
 // another second of blocking on the same serialized path.
@@ -16,6 +15,32 @@ const TRACE_FOLLOWUPS = 1;
 const LOG_LIMIT = 15;
 const POD_LIMIT = 20;
 const TIMEZONE = 'Asia/Shanghai';
+
+// Hospitals whose deep incident workflow is registered and routed. Fuyang MQ
+// is wired for cluster A only (matching its fixed child MQ scope), so a
+// cluster-B run reports MQ as an unsupported source instead of failing.
+export const INCIDENT_PROFILES = ['yh', 'fygs', 'td'];
+// Hospitals with a verified deployRecord source; strict response validation
+// keeps a schema drift on any hospital from producing wrong rows.
+export const DEPLOYMENT_PROFILES = ['yh', 'fygs', 'td'];
+
+function incidentScope(profile) {
+  const scope = scopes[profile];
+  if (!scope) throw new MatrixQueryError('未知的排查连接配置。', {code: 'OUT_OF_SCOPE'});
+  const clusters = scope.clusters ?? {A: scope.env};
+  return {
+    ...scope,
+    clusters,
+    label: scope.label,
+    log: {
+      defaultEnvCode: scope.env,
+      clusters,
+      clusterLabels: Object.fromEntries(Object.entries(clusters).map(([key, value]) => [value, key])),
+      invalidMessage: `「${scope.label}」日志集群参数冲突或环境不支持；` +
+        Object.entries(clusters).map(([key, value]) => `${key}=${value}`).join('，') + '。',
+    },
+  };
+}
 
 function token(value) {
   return typeof value === 'string' && /^[a-zA-Z0-9_.:%-]{1,512}$/.test(value) ? value : undefined;
@@ -52,7 +77,34 @@ function beijingTime(ms) {
   return new Date(ms + 8 * 3600 * 1000).toISOString().replace(/Z$/, '+08:00');
 }
 
-function windowFor(args) {
+// Tongde-style profiles keep MQ in a separate environment namespace
+// (apps -> middleware); profiles without a mapping run MQ in the same
+// environment, and those with a fixed-A MQ scope (Fuyang) have no cluster B.
+function mqClustersOf(profile) {
+  const scope = scopes[profile];
+  if (scope.mq?.clusters) return scope.mq.clusters;
+  return profile === 'fygs' ? {A: scope.clusters.A} : scope.clusters ?? {A: scope.env};
+}
+
+function mqEnvOf(profile, envCode) {
+  const scope = scopes[profile];
+  const key = Object.keys(scope.clusters ?? {}).find(name => scope.clusters[name] === envCode);
+  if (!key) return envCode;
+  return mqClustersOf(profile)[key] ?? null;
+}
+
+function mqScopeOf(profile) {
+  const clusters = mqClustersOf(profile);
+  return {
+    clusters,
+    defaultEnvCode: clusters.A,
+    clusterLabels: Object.fromEntries(Object.entries(clusters).map(([key, value]) => [value, key])),
+    invalidMessage: `「${scopes[profile].label}」MQ 集群参数冲突或环境不支持；` +
+      Object.entries(clusters).map(([key, value]) => `${key}=${value}`).join('，') + '。',
+  };
+}
+
+function windowFor(args, profile) {
   if (args.msgId && !args.topicName) {
     throw new MatrixQueryError('按消息 ID 排查时需要提供 Topic。', { code: 'INCIDENT_TOPIC_REQUIRED' });
   }
@@ -65,17 +117,16 @@ function windowFor(args) {
   if (args.includeDeployments && !args.appCode) {
     throw new MatrixQueryError('关联发布记录需要提供应用 appCode。', {code: 'INCIDENT_APP_REQUIRED'});
   }
-  const range = buildLogRequest(args);
+  const range = buildLogRequest(args, Date.now(), incidentScope(profile).log);
   if (Number(range.endTime) - Number(range.startTime) > 3600) {
     throw new MatrixQueryError('一次故障排查最多查询一小时，请缩小时间范围。', { code: 'INCIDENT_WINDOW_TOO_LARGE' });
   }
   return range;
 }
 
-export async function investigateYhIncident(client, args, range = windowFor(args), signal = AbortSignal.timeout(20000)) {
-  if (client.baseUrl?.replace(/\/$/, '') !== ENDPOINT) {
-    throw new MatrixQueryError('一键排查仅支持余杭一院 Matrix。', { code: 'OUT_OF_SCOPE' });
-  }
+export async function investigateIncident(client, args, profile, range = windowFor(args, profile), signal = AbortSignal.timeout(20000)) {
+  const scope = incidentScope(profile);
+  const tool = profile + '_matrix_';
   const scopedClient = {
     baseUrl: client.baseUrl,
     apiPrefix: client.apiPrefix,
@@ -86,7 +137,7 @@ export async function investigateYhIncident(client, args, range = windowFor(args
   };
   const { envCode, startTime, endTime } = range;
   const followTraces = args.followTraces === true;
-  const cluster = envCode === 'yhyy' ? 'A' : 'B';
+  const cluster = scope.log.clusterLabels[envCode] ?? 'A';
   const window = {envCode, startTime, endTime};
   const sources = [];
   const nextActions = [];
@@ -111,13 +162,20 @@ export async function investigateYhIncident(client, args, range = windowFor(args
     return item.result;
   }
 
+  // A capability that this hospital has not wired for the selected cluster is
+  // reported, not silently dropped, so coverage stays explainable.
+  function recordUnsupported(source, message) {
+    sources.push({source, target: {cluster}, status: 'unsupported', startedAt: new Date().toISOString(),
+      durationMs: 0, error: {code: 'OUT_OF_SCOPE', message}});
+  }
+
   const filters = {
     ...window, appCode: args.appCode, podName: args.podName, traceId: args.traceId,
     message: args.keyword || (!args.traceId && (args.msgId || args.topicName)) || undefined,
   };
   const indexes = args.indexMode ? [args.indexMode] : args.traceId ? ['error_log', 'app_log'] : ['error_log'];
   const logsTask = Promise.all(indexes.map(indexMode => collect('logs', {indexMode}, async () => {
-    const result = await queryLogs(scopedClient, { ...filters, indexMode, limit: LOG_LIMIT }, { toolPrefix: 'yh', includeMqIdentity: true });
+    const result = await queryLogs(scopedClient, { ...filters, indexMode, limit: LOG_LIMIT }, { toolPrefix: profile, includeMqIdentity: true });
     return { ...result, complete: result.coverage.complete };
   })));
   // Error distribution and the slowest error traces are independent of the log
@@ -129,14 +187,14 @@ export async function investigateYhIncident(client, args, range = windowFor(args
     const result = await queryLogStats(scopedClient, {
       startTime: beijing(window.startTime), endTime: beijing(window.endTime),
       indexMode: 'error_log', groupBy: 'appCode', size: 5,
-    }, { clusterLabels: {yhyy: 'A', 'yhyy-clusterb': 'B'} });
+    }, { clusterLabels: scope.log.clusterLabels });
     return {...result, found: result.total > 0, complete: true};
   }));
   if (!args.traceId) {
     tasks.push(collect('trace_search', {}, async () => {
       const result = await searchTraces(scopedClient, {
         traceState: 'ERROR', startTime: beijing(window.startTime), endTime: beijing(window.endTime), pageSize: 3,
-      }, { envCode, cluster: envCode === 'yhyy' ? 'A' : 'B', toolPrefix: 'yh' });
+      }, { envCode, cluster, toolPrefix: profile });
       return {...result, found: result.total > 0};
     }));
   }
@@ -151,10 +209,10 @@ export async function investigateYhIncident(client, args, range = windowFor(args
     if (!traceId || traceCandidates.has(traceId)) return;
     traceCandidates.add(traceId);
     const call = {envCode, traceId};
-    if (!follow) { nextActions.push({tool: TOOL + 'trace', arguments: call}); return; }
+    if (!follow) { nextActions.push({tool: tool + 'trace', arguments: call}); return; }
     traceIds.add(traceId);
     if (traceIds.size > TRACE_FOLLOWUPS) {
-      if (traceIds.size === TRACE_FOLLOWUPS + 1) nextActions.push({tool: TOOL + 'trace', arguments: call});
+      if (traceIds.size === TRACE_FOLLOWUPS + 1) nextActions.push({tool: tool + 'trace', arguments: call});
       return;
     }
     tasks.push(collect('trace', {traceId}, async () => {
@@ -163,19 +221,20 @@ export async function investigateYhIncident(client, args, range = windowFor(args
         startTime: data?.startTime ?? data?.trace?.startTime ?? null,
         ...(data == null ? {} : {summary: analyzeTrace({found: true, trace: data}, {detail: 'summary'}).summary})};
     }));
-    nextActions.push({tool: TOOL + 'trace', arguments: call});
+    nextActions.push({tool: tool + 'trace', arguments: call});
   }
 
+  const mqEnvCode = mqEnvOf(profile, envCode);
+  const mqTarget = mqEnvCode ? {envCode: mqEnvCode, instanceId: args.mqInstanceId} : null;
   let mqInstance;
-  const mqTarget = {envCode, instanceId: args.mqInstanceId};
-  const getMqInstance = () => (mqInstance ??= resolveMqInstance(scopedClient, mqTarget));
+  const getMqInstance = () => (mqInstance ??= resolveMqInstance(scopedClient, mqTarget, mqScopeOf(profile)));
   function addMessage(pair) {
-    if (!pair) return;
+    if (!pair || !mqTarget) return;
     const key = JSON.stringify([pair.topicName, pair.msgId]);
     if (messagePairs.has(key)) return;
     messagePairs.set(key, pair);
     if (messagePairs.size > MAX_FOLLOWUPS) {
-      if (messagePairs.size === MAX_FOLLOWUPS + 1) nextActions.push({tool: TOOL + 'mq_message', arguments: {...mqTarget, ...pair}});
+      if (messagePairs.size === MAX_FOLLOWUPS + 1) nextActions.push({tool: tool + 'mq_message', arguments: {...mqTarget, ...pair}});
       return;
     }
     tasks.push(collect('mq_message', pair, async () => {
@@ -192,17 +251,24 @@ export async function investigateYhIncident(client, args, range = windowFor(args
         complete: data != null && Array.isArray(tracks) && tracks.length <= 10,
       };
     }));
-    nextActions.push({tool: TOOL + 'mq_message', arguments: {...mqTarget, ...pair}});
+    nextActions.push({tool: tool + 'mq_message', arguments: {...mqTarget, ...pair}});
   }
 
   if (args.includeDeployments) {
-    const target = {envCode, appCode: args.appCode};
-    tasks.push(collect('deployments', target, () => queryYhDeployments(scopedClient, { ...target, pageSize: 5 })));
-    nextActions.push({tool: TOOL + 'deployments', arguments: target});
+    if (!DEPLOYMENT_PROFILES.includes(profile)) {
+      recordUnsupported('deployments', `「${scope.label}」未接入发布记录查询。`);
+    } else {
+      const target = {envCode, appCode: args.appCode};
+      tasks.push(collect('deployments', target, () => queryDeployments(scopedClient, {...target, pageSize: 5}, profile)));
+      nextActions.push({tool: tool + 'deployments', arguments: target});
+    }
+  }
+  if (!mqTarget) {
+    recordUnsupported('mq', `「${scope.label}」MQ 未接入集群 ${cluster}。`);
   }
   addTrace(args.traceId, {follow: true});
   if (args.msgId) addMessage({topicName: args.topicName, msgId: args.msgId});
-  if (args.topicName) {
+  if (args.topicName && mqTarget) {
     tasks.push(collect('mq_subscriptions', {topicName: args.topicName}, async () => {
       const instance = await getMqInstance();
       const {data} = await mqApi(scopedClient, 'topic/subDetail', {instanceId: instance.id, topicName: args.topicName});
@@ -219,7 +285,7 @@ export async function investigateYhIncident(client, args, range = windowFor(args
         complete: data.groups.length <= 10,
       };
     }));
-    nextActions.push({tool: TOOL + 'mq_subscriptions', arguments: {...mqTarget, kind: 'topic', topicName: args.topicName}});
+    nextActions.push({tool: tool + 'mq_subscriptions', arguments: {...mqTarget, kind: 'topic', topicName: args.topicName}});
   }
 
   function addPods(keyword, exact) {
@@ -229,7 +295,7 @@ export async function investigateYhIncident(client, args, range = windowFor(args
       const complete = result.complete && !result.hasMore;
       return { ...result, rows, complete, ...(complete && rows.length === 0 ? {found: false} : {}) };
     }));
-    nextActions.push({tool: TOOL + 'monitor_pods', arguments: {namespace: envCode, keyword}});
+    nextActions.push({tool: tool + 'monitor_pods', arguments: {namespace: envCode, keyword}});
   }
 
   if (args.podName || args.appCode) addPods(args.podName || args.appCode, Boolean(args.podName));
@@ -248,7 +314,7 @@ export async function investigateYhIncident(client, args, range = windowFor(args
   }
   await Promise.all(tasks);
   for (const result of logResults) {
-    nextActions.push(...(result?.nextActions || []).filter(next => next.tool === TOOL + 'logs'));
+    nextActions.push(...(result?.nextActions || []).filter(next => next.tool === tool + 'logs'));
   }
 
   const timeline = [];
@@ -336,17 +402,19 @@ export async function investigateYhIncident(client, args, range = windowFor(args
   };
 }
 
-export function registerYhIncidentTool(server, { z, makeClient, toolResult, errorResult }) {
+export function registerIncidentTool(server, { z, makeClient, toolResult, errorResult, profile }) {
+  const scope = incidentScope(profile);
+  const tool = profile + '_matrix_';
   const clue = () => z.string().trim().min(1).max(512).optional();
   const time = z.union([z.string(), z.number()]).optional();
-  server.registerTool(TOOL + 'incident_investigate', {
-    description: '余杭一院只读故障排查。按应用、Pod、traceId、Topic、日志关键词或明确时间段关联日志、链路、MQ 和 Pod 监控，返回北京时间线及各来源的覆盖状态。订单号可作为日志关键词。',
+  server.registerTool(tool + 'incident_investigate', {
+    description: `${scope.label}只读故障排查。按应用、Pod、traceId、Topic、日志关键词或明确时间段关联日志、链路、MQ 和 Pod 监控，返回北京时间线及各来源的覆盖状态。订单号可作为日志关键词。`,
     inputSchema: {
       includeDeployments: z.boolean().default(false).describe('有 appCode 时附带最近 5 条发布记录。'),
       followTraces: z.boolean().default(false).describe('跟随日志里的 traceId 取 1 条链路摘要。默认 false：日志与 Pod 立即返回，链路按 nextActions 单独调用。'),
       compareClusters: z.boolean().default(false).describe('在相同时间段分别查询 A/B 集群。省略 cluster、envCode、mqInstanceId。'),
       cluster: z.enum(['A', 'B']).optional(),
-      envCode: z.enum(['yhyy', 'yhyy-clusterb']).optional(),
+      envCode: z.enum(Object.values(scope.clusters)).optional(),
       appCode: clue(), podName: clue(), traceId: clue(), keyword: clue(), topicName: clue(), msgId: clue(),
       indexMode: clue(), mqInstanceId: z.union([z.string().trim().min(1), z.number().int().positive()]).optional(),
       startTime: time, endTime: time, lastMinutes: z.number().int().min(1).max(60).default(5),
@@ -354,20 +422,21 @@ export function registerYhIncidentTool(server, { z, makeClient, toolResult, erro
     annotations: {readOnlyHint: true, destructiveHint: false, openWorldHint: false},
   }, async (args, extra) => {
     try {
-      const range = windowFor(args);
+      const range = windowFor(args, profile);
       const client = await makeClient({});
       const timeout = AbortSignal.timeout(20000);
       const signal = extra?.signal ? AbortSignal.any([timeout, extra.signal]) : timeout;
       if (!args.compareClusters) {
-        return toolResult(await investigateYhIncident(client, args, range, signal), '余杭 Matrix 故障排查结果');
+        return toolResult(await investigateIncident(client, args, profile, range, signal), `${scope.label} Matrix 故障排查结果`);
       }
-      const [A, B] = await Promise.all(['yhyy', 'yhyy-clusterb'].map(envCode =>
-        investigateYhIncident(client, args, { ...range, envCode }, signal)));
+      const reports = await Promise.all(Object.values(scope.clusters).map(envCode =>
+        investigateIncident(client, args, profile, { ...range, envCode }, signal)));
+      const [A, B] = reports;
       return toolResult({
         queryWindow: A.queryWindow,
         clusters: {A, B},
         coverage: {complete: A.coverage.complete && B.coverage.complete},
-      }, '余杭 Matrix A/B 集群故障排查结果');
+      }, `${scope.label} Matrix A/B 集群故障排查结果`);
     } catch (error) {
       return errorResult(error);
     }
