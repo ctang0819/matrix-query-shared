@@ -15,7 +15,7 @@
       "type": "string",
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-      "description": "由 yh_matrix_arthas_start 返回的本地任务 ID"
+      "description": "由 matrix_arthas_start 返回的本地任务 ID"
      }
     },
     "required": [
@@ -136,7 +136,7 @@
       "type": "string",
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-      "description": "由 yh_matrix_arthas_start 返回的本地任务 ID"
+      "description": "由 matrix_arthas_start 返回的本地任务 ID"
      }
     },
     "required": [
@@ -1177,7 +1177,7 @@
      },
      "indexMode": {
       "default": "error_log",
-      "description": "日志库；可先用 yh_matrix_log_stores 发现，例如 app_log/error_log/mq_log",
+      "description": "日志库；可先用 matrix_log_stores 发现，例如 app_log/error_log/mq_log",
       "type": "string",
       "minLength": 1
      },
@@ -1898,7 +1898,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 yh_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -1951,7 +1951,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 yh_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -1997,7 +1997,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 yh_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -2074,7 +2074,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 yh_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -2132,7 +2132,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 yh_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -2222,7 +2222,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 yh_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -2301,7 +2301,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 yh_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -3219,7 +3219,7 @@
       "type": "string",
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-      "description": "由 hbos_matrix_arthas_start 返回的本地任务 ID"
+      "description": "由 matrix_arthas_start 返回的本地任务 ID"
      }
     },
     "required": [
@@ -3324,7 +3324,7 @@
       "type": "string",
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-      "description": "由 hbos_matrix_arthas_start 返回的本地任务 ID"
+      "description": "由 matrix_arthas_start 返回的本地任务 ID"
      }
     },
     "required": [
@@ -4830,7 +4830,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -4875,7 +4875,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -4913,7 +4913,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -4982,7 +4982,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -5032,7 +5032,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -5114,7 +5114,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -5185,7 +5185,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 hbos_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -5985,7 +5985,7 @@
       "type": "string",
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-      "description": "由 fygs_matrix_arthas_start 返回的本地任务 ID"
+      "description": "由 matrix_arthas_start 返回的本地任务 ID"
      }
     },
     "required": [
@@ -6106,7 +6106,7 @@
       "type": "string",
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-      "description": "由 fygs_matrix_arthas_start 返回的本地任务 ID"
+      "description": "由 matrix_arthas_start 返回的本地任务 ID"
      }
     },
     "required": [
@@ -7804,7 +7804,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -7849,7 +7849,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -7887,7 +7887,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -7956,7 +7956,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -8006,7 +8006,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -8088,7 +8088,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -8159,7 +8159,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 fygs_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -9049,7 +9049,7 @@
       "type": "string",
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-      "description": "由 td_matrix_arthas_start 返回的本地任务 ID"
+      "description": "由 matrix_arthas_start 返回的本地任务 ID"
      }
     },
     "required": [
@@ -9170,7 +9170,7 @@
       "type": "string",
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-      "description": "由 td_matrix_arthas_start 返回的本地任务 ID"
+      "description": "由 matrix_arthas_start 返回的本地任务 ID"
      }
     },
     "required": [
@@ -10881,7 +10881,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -10934,7 +10934,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -10980,7 +10980,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -11057,7 +11057,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -11115,7 +11115,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -11205,7 +11205,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -11284,7 +11284,7 @@
       "type": "string"
      },
      "instanceId": {
-      "description": "MQ 实例 ID，须从 td_matrix_mq_instances 获取，不能使用 SQL 实例 ID",
+      "description": "MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID",
       "anyOf": [
        {
         "type": "string",
@@ -12999,7 +12999,7 @@
       "type": "string",
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-      "description": "由 wz_matrix_arthas_start 返回的本地任务 ID"
+      "description": "由 matrix_arthas_start 返回的本地任务 ID"
      }
     },
     "required": [
@@ -13104,7 +13104,7 @@
       "type": "string",
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-      "description": "由 wz_matrix_arthas_start 返回的本地任务 ID"
+      "description": "由 matrix_arthas_start 返回的本地任务 ID"
      }
     },
     "required": [
@@ -14352,7 +14352,7 @@
       "type": "string",
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-      "description": "由 hnxk_matrix_arthas_start 返回的本地任务 ID"
+      "description": "由 matrix_arthas_start 返回的本地任务 ID"
      }
     },
     "required": [
@@ -14457,7 +14457,7 @@
       "type": "string",
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-      "description": "由 hnxk_matrix_arthas_start 返回的本地任务 ID"
+      "description": "由 matrix_arthas_start 返回的本地任务 ID"
      }
     },
     "required": [

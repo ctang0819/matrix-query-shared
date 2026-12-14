@@ -146,7 +146,7 @@ export function registerMqTools(server, { z, makeClient, toolResult, errorResult
   const target = {
     ...(!scope.fixed ? { cluster:z.enum(Object.keys(envOptions.clusters)).optional().describe('MQ 集群；未指定实例时使用默认环境') } : {}),
     envCode:z.string().optional(),
-    instanceId:z.union([z.string().min(1),z.number().int().positive()]).optional().describe(`MQ 实例 ID，须从 ${toolPrefix}_matrix_mq_instances 获取，不能使用 SQL 实例 ID`),
+    instanceId:z.union([z.string().min(1),z.number().int().positive()]).optional().describe('MQ 实例 ID，须从 matrix_mq_instances 获取，不能使用 SQL 实例 ID'),
     instanceName:z.string().min(1).optional().describe('MQ 实例完整名称'),
   };
   const page={pageIndex:z.number().int().min(1).default(1),pageSize:z.number().int().min(1).max(100).default(20)};

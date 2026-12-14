@@ -452,7 +452,7 @@ if (TOOL_PREFIX === "yh") {
   }));
   registerLogTool("yh_matrix_logs", "查询余杭 Matrix 日志管理日志，故障排查可按 appCode/podName/traceId/message 筛选。默认 A 集群 error_log 最近 5 分钟。", {
     ...logTarget,
-    indexMode: z.string().min(1).default("error_log").describe("日志库；可先用 yh_matrix_log_stores 发现，例如 app_log/error_log/mq_log"),
+    indexMode: z.string().min(1).default("error_log").describe("日志库；可先用 matrix_log_stores 发现，例如 app_log/error_log/mq_log"),
     appCode: z.string().optional(), podName: z.string().optional(), traceId: z.string().optional(), message: z.string().optional(),
     startTime: z.union([z.string(), z.number()]).optional().describe("与 endTime 一起提供；Unix 秒/毫秒或 ISO 时间，本地 YYYY-MM-DD HH:mm:ss 按北京时间"),
     endTime: z.union([z.string(), z.number()]).optional(),

@@ -405,7 +405,7 @@ export function registerArthasTools(server, {
     appCode: z.string().min(1).max(120),
     podName: z.string().min(1).max(253).describe('目标应用的完整 Pod 名称'),
   };
-  const task = { taskId: z.string().uuid().describe(`由 ${toolPrefix}_matrix_arthas_start 返回的本地任务 ID`) };
+  const task = { taskId: z.string().uuid().describe('由 matrix_arthas_start 返回的本地任务 ID') };
   const register = (suffix, description, inputSchema, handler, readOnlyHint = true) =>
     server.registerTool(`${toolPrefix}_matrix_arthas_${suffix}`, {
       description, inputSchema, annotations: { readOnlyHint, destructiveHint: false, openWorldHint: false },

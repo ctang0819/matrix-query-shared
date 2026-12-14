@@ -181,7 +181,7 @@ export async function traceEndpoints(client, args = {}, { envCode, cluster, tool
       note: 'key/name 即 trace_search 的 endpointName 候选；keyword 为本地包含过滤。',
       ...(endpoints.length > limit ? { truncated: true, reason: 'local_filter_truncated' } : {}),
     },
-    ...(toolPrefix ? { nextActionsHint: `用 ${toolPrefix}_matrix_trace_search 配合 endpointName 精确过滤` } : {}),
+    ...(toolPrefix ? { nextActionsHint: '用 matrix_trace_search 配合 endpointName 精确过滤' } : {}),
   };
 }
 

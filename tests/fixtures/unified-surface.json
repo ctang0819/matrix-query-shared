@@ -56,7 +56,7 @@
   },
   {
    "name": "matrix_arthas_exec",
-   "description": "通过目标 余杭 Pod 已启动的 Arthas 查询版本、内存或采样繁忙线程。",
+   "description": "通过目标 Pod 已启动的 Arthas 查询版本、内存或采样繁忙线程。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -139,7 +139,7 @@
   },
   {
    "name": "matrix_arthas_help",
-   "description": "发现指定 余杭 Pod 当前 Arthas 实例的命令清单。清单可能包含本插件尚未开放的命令。",
+   "description": "发现指定 Pod 当前 Arthas 实例的命令清单。清单可能包含本插件尚未开放的命令。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -1544,7 +1544,7 @@
   },
   {
    "name": "matrix_log_stats",
-   "description": "服务端聚合余杭日志：按维度分组计数并输出时间直方图，不返回日志行；适合先看错误分布再决定拉哪些日志。",
+   "description": "服务端聚合应用日志：按维度分组计数并输出时间直方图，不返回日志行；适合先看错误分布再决定拉哪些日志。仅索引日志环境可用。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -1649,7 +1649,7 @@
   },
   {
    "name": "matrix_log_stores",
-   "description": "列出余杭日志管理可查询的日志库；A=yhyy，B=yhyy-clusterb。",
+   "description": "列出所选连接可查询的日志库及对应集群环境码。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -1816,7 +1816,7 @@
   },
   {
    "name": "matrix_monitor_alert_records",
-   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。大表环境（如 hbos-test）首查可能需要 20 秒以上，属正常，不要按超时重试。",
+   "description": "分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。大表环境首查可能需要 20 秒以上，属正常，不要按超时重试。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -1897,7 +1897,7 @@
   },
   {
    "name": "matrix_monitor_alerts",
-   "description": "读取余杭监控大盘中的集群告警信息。",
+   "description": "读取监控大盘中的集群告警信息。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -1952,7 +1952,7 @@
   },
   {
    "name": "matrix_monitor_clusters",
-   "description": "列出余杭一院监控集群，监控集群范围包括多个 Namespace。",
+   "description": "列出监控集群，监控集群范围包括多个 Namespace。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -2187,7 +2187,7 @@
   },
   {
    "name": "matrix_monitor_datasources",
-   "description": "列出余杭基础监控数据源的 ID、名称和类型。",
+   "description": "列出基础监控数据源的 ID、名称和类型。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -2334,7 +2334,7 @@
   },
   {
    "name": "matrix_monitor_metrics",
-   "description": "通过余杭 Grafana 查询 Prometheus 当前值或历史趋势。query 使用 PromQL，变量须替换为实际值。",
+   "description": "通过 Grafana 查询 Prometheus 当前值或历史趋势。query 使用 PromQL，变量须替换为实际值。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -2436,7 +2436,7 @@
   },
   {
    "name": "matrix_monitor_namespaces",
-   "description": "列出余杭监控大盘的 Pod Namespace。",
+   "description": "列出监控大盘的 Pod Namespace。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -2491,7 +2491,7 @@
   },
   {
    "name": "matrix_monitor_node_history",
-   "description": "查询余杭监控大盘节点详情的 CPU、内存、磁盘、负载、IO、文件、Socket 或网络历史指标。",
+   "description": "查询监控大盘节点详情的 CPU、内存、磁盘、负载、IO、文件、Socket 或网络历史指标。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -2588,7 +2588,7 @@
   },
   {
    "name": "matrix_monitor_nodes",
-   "description": "分页查询余杭节点 CPU、内存、磁盘和 5m 负载。keyword 筛选主机名或 IP。",
+   "description": "分页查询节点 CPU、内存、磁盘和 5m 负载。keyword 筛选主机名或 IP。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -2656,7 +2656,7 @@
   },
   {
    "name": "matrix_monitor_overview",
-   "description": "查询余杭监控大盘的 CPU、内存、磁盘总量及使用率，节点、Pod、Deployment 和告警数量。",
+   "description": "查询监控大盘的 CPU、内存、磁盘总量及使用率，节点、Pod、Deployment 和告警数量。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -2830,7 +2830,7 @@
   },
   {
    "name": "matrix_monitor_pods",
-   "description": "分页查询余杭 Pod 的 CPU、WSS/RSS、重启次数和所在节点，支持 namespace/keyword 筛选。",
+   "description": "分页查询 Pod 的 CPU、WSS/RSS、重启次数和所在节点，支持 namespace/keyword 筛选。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -3685,7 +3685,7 @@
   },
   {
    "name": "matrix_pod_arthas_check",
-   "description": "验证 余杭 Pod 的 Arthas API 和命令执行能力。",
+   "description": "验证目标 Pod 的 Arthas API 和命令执行能力。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -3811,7 +3811,7 @@
   },
   {
    "name": "matrix_pod_connect",
-   "description": "验证 余杭 Pod 的 Matrix 终端连通性，不检查 Arthas。",
+   "description": "验证目标 Pod 的 Matrix 终端连通性，不检查 Arthas。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -3873,7 +3873,7 @@
   },
   {
    "name": "matrix_pod_events",
-   "description": "查询 余杭 Pod 或 Deployment 的 K8s 事件（调度失败、探针失败、重启、OOM 等）。",
+   "description": "查询 Pod 或 Deployment 的 K8s 事件（调度失败、探针失败、重启、OOM 等）。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -3941,7 +3941,7 @@
   },
   {
    "name": "matrix_pod_log_tail",
-   "description": "读取 余杭 Pod 容器最后 100 行日志（含上一次崩溃前的日志，排查重启/CrashLoop 时直接看 previous）。",
+   "description": "读取 Pod 容器最后 100 行日志（含上一次崩溃前的日志，排查重启/CrashLoop 时直接看 previous）。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -4009,7 +4009,7 @@
   },
   {
    "name": "matrix_pod_login",
-   "description": "兼容入口：登录并验证 余杭 Pod 的 Arthas 诊断能力。",
+   "description": "兼容入口：登录并验证目标 Pod 的 Arthas 诊断能力。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -4434,7 +4434,7 @@
   },
   {
    "name": "matrix_trace_envs",
-   "description": "列出余杭一院 A/B 集群的链路追踪环境。",
+   "description": "列出所选连接的链路追踪环境。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -4650,7 +4650,7 @@
   },
   {
    "name": "matrix_xxljob_failed_summary",
-   "description": "聚合 余杭 最近的失败调度：按执行器汇总失败次数、最近失败时间和错误摘要，值班巡检\"现在有哪些任务在挂\"用这一个工具。",
+   "description": "聚合最近的失败调度：按执行器汇总失败次数、最近失败时间和错误摘要，值班巡检\"现在有哪些任务在挂\"用这一个工具。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -4722,7 +4722,7 @@
   },
   {
    "name": "matrix_xxljob_instances",
-   "description": "列出 余杭 可查询的 XXL-Job 实例（instanceCode）。",
+   "description": "列出可查询的 XXL-Job 实例（instanceCode）。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -4771,7 +4771,7 @@
   },
   {
    "name": "matrix_xxljob_job_logs",
-   "description": "分页查询 余杭 的调度日志，可按任务、状态、时间段筛选；排查失败任务从这里开始。",
+   "description": "分页查询调度日志，可按任务、状态、时间段筛选；排查失败任务从这里开始。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -4852,7 +4852,7 @@
   },
   {
    "name": "matrix_xxljob_jobs",
-   "description": "分页查询 余杭 的定时任务定义，可按执行器、描述、状态筛选。",
+   "description": "分页查询定时任务定义，可按执行器、描述、状态筛选。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,
@@ -4940,7 +4940,7 @@
   },
   {
    "name": "matrix_xxljob_log_detail",
-   "description": "读取 余杭 单次调度的执行器滚动日志（失败任务的报错堆栈在这里）。",
+   "description": "读取单次调度的执行器滚动日志（失败任务的报错堆栈在这里）。",
    "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,

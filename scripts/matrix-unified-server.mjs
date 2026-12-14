@@ -186,11 +186,39 @@ function buildToolList() {  const routes = new Map();
       .filter(key => Object.hasOwn(properties, key) && choices.every(choice => choice.tool.inputSchema.required?.includes(key)));
     if (name === 'mq_messages' || name === 'mq_message') required.push('topicName');
     if (name === 'mq_message') required.push('msgId');
+    // Neutral tool descriptions for tools shared across profiles. Without an
+    // entry here the merged surface keeps the first profile's wording (yh),
+    // which reads as hospital-specific while the tool routes by target.profile.
     const descriptions = {
       query: '执行有返回行数限制的只读 SQL。', logs: '按时间和线索检索应用或错误日志。浙一需 appCode，默认经 Publish 并发读取集群匹配实例的近期文件尾部，结果覆盖不完整。',
       trace: '按完整 traceId 查询链路，支持 summary、focused、full 三种详情模式。', deployments: '按应用查询发布记录。',
       mq_message: '按 Topic 和消息 ID 查询消息详情及可用的消费轨迹。',
       mq_messages: '按 Topic、时间范围、消息 ID 或 Key 查询 MQ 消息。以环境能力为准。',
+      arthas_exec: '通过目标 Pod 已启动的 Arthas 查询版本、内存或采样繁忙线程。',
+      arthas_help: '发现指定 Pod 当前 Arthas 实例的命令清单。清单可能包含本插件尚未开放的命令。',
+      log_stats: '服务端聚合应用日志：按维度分组计数并输出时间直方图，不返回日志行；适合先看错误分布再决定拉哪些日志。仅索引日志环境可用。',
+      log_stores: '列出所选连接可查询的日志库及对应集群环境码。',
+      monitor_alerts: '读取监控大盘中的集群告警信息。',
+      monitor_alert_records: '分页查询告警历史记录，可按应用、级别、状态等过滤；记录含 traceId 时可直接接链路和日志查询。大表环境首查可能需要 20 秒以上，属正常，不要按超时重试。',
+      monitor_clusters: '列出监控集群，监控集群范围包括多个 Namespace。',
+      monitor_datasources: '列出基础监控数据源的 ID、名称和类型。',
+      monitor_metrics: '通过 Grafana 查询 Prometheus 当前值或历史趋势。query 使用 PromQL，变量须替换为实际值。',
+      monitor_namespaces: '列出监控大盘的 Pod Namespace。',
+      monitor_node_history: '查询监控大盘节点详情的 CPU、内存、磁盘、负载、IO、文件、Socket 或网络历史指标。',
+      monitor_nodes: '分页查询节点 CPU、内存、磁盘和 5m 负载。keyword 筛选主机名或 IP。',
+      monitor_overview: '查询监控大盘的 CPU、内存、磁盘总量及使用率，节点、Pod、Deployment 和告警数量。',
+      monitor_pods: '分页查询 Pod 的 CPU、WSS/RSS、重启次数和所在节点，支持 namespace/keyword 筛选。',
+      pod_arthas_check: '验证目标 Pod 的 Arthas API 和命令执行能力。',
+      pod_connect: '验证目标 Pod 的 Matrix 终端连通性，不检查 Arthas。',
+      pod_events: '查询 Pod 或 Deployment 的 K8s 事件（调度失败、探针失败、重启、OOM 等）。',
+      pod_log_tail: '读取 Pod 容器最后 100 行日志（含上一次崩溃前的日志，排查重启/CrashLoop 时直接看 previous）。',
+      pod_login: '兼容入口：登录并验证目标 Pod 的 Arthas 诊断能力。',
+      trace_envs: '列出所选连接的链路追踪环境。',
+      xxljob_failed_summary: '聚合最近的失败调度：按执行器汇总失败次数、最近失败时间和错误摘要，值班巡检"现在有哪些任务在挂"用这一个工具。',
+      xxljob_instances: '列出可查询的 XXL-Job 实例（instanceCode）。',
+      xxljob_job_logs: '分页查询调度日志，可按任务、状态、时间段筛选；排查失败任务从这里开始。',
+      xxljob_jobs: '分页查询定时任务定义，可按执行器、描述、状态筛选。',
+      xxljob_log_detail: '读取单次调度的执行器滚动日志（失败任务的报错堆栈在这里）。',
     };
     const built = {...describe(name, descriptions[name] || choices[0].tool.description, properties, [...new Set(['target', ...required])]),
       annotations: choices.some(({tool}) => tool.annotations?.readOnlyHint === false) ? {destructiveHint: false} : readonly};
