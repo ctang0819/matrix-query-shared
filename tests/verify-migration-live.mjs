@@ -71,10 +71,10 @@ function expectRejectedOrEmpty(result, label) {
 async function discoverySuite(handle) {
   const tools = await handle.client.listTools();
   const names = new Set(tools.tools.map(tool => tool.name));
-  for (const name of ['matrix_targets', 'matrix_logs', 'matrix_app_console']) {
+  for (const name of ['matrix_targets', 'matrix_logs']) {
     check(names.has(name), `${handle.label}: missing ${name}`);
   }
-  check(tools.tools.length === 69, `${handle.label}: expected 69 tools, got ${tools.tools.length}`);
+  check(tools.tools.length === 68, `${handle.label}: expected 68 tools, got ${tools.tools.length}`);
   const result = await call(handle, 'matrix_targets', {});
   check(!result.isError, `${handle.label}: matrix_targets transport error`);
   const targets = result.structured;
@@ -111,7 +111,7 @@ async function main() {
       const targets = await discoverySuite(handle);
       transcript.push(JSON.stringify(targets));
       check(!handle.stderr().includes(password ?? '\u0000'), `${label}: password leaked to stderr`);
-      console.log(`  ${label}: 69 tools, 7 targets`);
+      console.log(`  ${label}: 68 tools, 7 targets`);
     } catch (error) {
       failures.push(`${label}: ${error.message}`);
     } finally { await handle.close(); }
