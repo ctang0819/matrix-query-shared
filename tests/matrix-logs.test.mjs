@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildLogRequest, resolveLogEnv, queryLogs, queryLogStats} from '../scripts/matrix-logs.mjs';
+import {createShellLogFallback} from '../scripts/matrix-log-shell-fallback.mjs';
 
 test('cluster routing rejects conflicts and normalizes UI whitespace', () => {
   assert.equal(resolveLogEnv({cluster:'B'}), 'yhyy-clusterb');
@@ -47,8 +48,7 @@ test('summary preserves complete trace identifiers and fixed pagination filters'
   ]);
 });
 
-test('falls back to shell search only when the index has no logs', async () => {
-  let called = 0;
+test('falls back to shell search only when the index has no logs', async () => {  let called = 0;
   const fallback = async ({request}) => { called++; return {target:{envCode:request.envCode}, logs:[{podName:'app-1',message:'live'}], returned:1}; };
   const client = {apiPrefix:'/v1', request: async () => ({ok:true, json:{success:true, data:{total:0, logs:[]}}})};
   const result = await queryLogs(client, {appCode:'app', message:'trace', cluster:'A'}, {shellFallback:fallback});
@@ -57,6 +57,58 @@ test('falls back to shell search only when the index has no logs', async () => {
   assert.equal(result.logs[0].message, 'live');
   const noFallback = await queryLogs(client, {appCode:'app'}, {shellFallback:async () => ({logs:[]})});
   assert.equal(noFallback.logs.length, 0);
+});
+
+test('shell fallback maps envCode to cluster and filters pods for each hospital profile', async () => {
+  for (const {label, envCode, clusters, clusterLabels, appName} of [
+    {label:'yh', envCode:'yhyy-clusterb', clusters:{A:'yhyy',B:'yhyy-clusterb'}, clusterLabels:{yhyy:'A','yhyy-clusterb':'B'}, appName:'hbos-mc'},
+    {label:'fygs', envCode:'fygs-prd-clusterb', clusters:{A:'fygs-prd',B:'fygs-prd-clusterb'}, clusterLabels:{'fygs-prd':'A','fygs-prd-clusterb':'B'}, appName:'hbos-outpatient'},
+    {label:'td', envCode:'apps-clusterb', clusters:{A:'apps',B:'apps-clusterb'}, clusterLabels:{apps:'A','apps-clusterb':'B'}, appName:'hbos-business-tdyy'},
+  ]) {
+    const shells = [];
+    const fallback = createShellLogFallback({
+      clusterLabels,
+      listPods: async () => [appName + '-a', appName + '-b', 'other-app-1', appName + '-b'],
+      runShell: async (client, target, command) => {
+        shells.push({target, command});
+        return {results: [{type: 'output', body: appName + ' boom on ' + target.podName}]};
+      },
+    });
+    const client = {apiPrefix:'/v1', request: async () => ({ok:true, json:{success:true, data:{total:0, logs:[]}}})};
+    const result = await queryLogs(client, {appCode: appName, message:'boom', envCode}, {toolPrefix: label, clusters, shellFallback: fallback});
+    assert.equal(result.source, 'pod-shell-fallback');
+    assert.deepEqual(result.shellPods, [appName + '-a', appName + '-b']);
+    assert.deepEqual(shells.map(shell => shell.target), [
+      {cluster:'B', appCode: appName, podName: appName + '-a'},
+      {cluster:'B', appCode: appName, podName: appName + '-b'},
+    ]);
+    assert.match(shells[0].command, /^grep -R -n -F -- 'boom' /);
+    assert.deepEqual(result.logs, [
+      {podName: appName + '-a', message: appName + ' boom on ' + appName + '-a', source: 'pod-shell'},
+      {podName: appName + '-b', message: appName + ' boom on ' + appName + '-b', source: 'pod-shell'},
+    ]);
+    assert.deepEqual(result.coverage, {complete: true, note: '日志索引无结果后，通过应用所有 Pod 的 shell 实时检索。'});
+  }
+});
+
+test('shell fallback stays silent without appCode, matching pods or shell output', async () => {
+  const runShell = async () => { throw new Error('should not run'); };
+  const envOnly = createShellLogFallback({clusterLabels:{}, runShell});
+  assert.equal(await envOnly({client:{}, args:{}, request:{envCode:'x'}}), null);
+  const noPods = createShellLogFallback({clusterLabels:{x:'A'}, listPods: async () => ['unrelated-1'], runShell});
+  assert.equal(await noPods({client:{}, args:{appCode:'app'}, request:{envCode:'x'}}), null);
+  const failing = createShellLogFallback({
+    clusterLabels:{x:'A'},
+    listPods: async () => ['app-1'],
+    runShell: async () => { throw new Error('terminal down'); },
+  });
+  const failed = await failing({client:{}, args:{appCode:'app'}, request:{envCode:'x'}});
+  assert.deepEqual(failed.shellErrors, [{podName:'app-1', message:'terminal down'}]);
+  assert.deepEqual(failed.logs, []);
+  assert.equal(failed.coverage.complete, false);
+  // 兜底尽力而为：列 Pod 本身失败时回退为索引空结果，而不是让整个日志查询报错。
+  const broken = createShellLogFallback({clusterLabels:{x:'A'}, listPods: async () => { throw new Error('monitor 403'); }, runShell});
+  assert.equal(await broken({client:{}, args:{appCode:'app'}, request:{envCode:'x'}}), null);
 });
 
 test('capped indexed logs suggest bounded overlapping windows without asserting full coverage', async () => {

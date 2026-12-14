@@ -61,6 +61,7 @@ flowchart TB
 | `scripts/profile-store.mjs` | Reads and saves local connection profiles and slot bindings. |
 | `scripts/config-ui-server.mjs`, `scripts/config-ui-inventory.mjs`, `ui/config.html` | Local profile and cache configuration UI. Inventory reads the sharded cache directly. |
 | `scripts/matrix-logs.mjs` | Common log request formatting, time conversion, backend batch coverage, refinement hints and summaries. |
+| `scripts/matrix-log-shell-fallback.mjs` | Shared "search the pod filesystem via shell when the log index is empty" fallback used by Yuhang, Fuyang, and Tongde logs. |
 | `scripts/matrix-query-timing.mjs` | Async scoped phase timing for setup, authentication, Matrix requests, and result handling. |
 | `scripts/matrix-mq.mjs` | Read-only RocketMQ discovery, message, subscription, and broker queries. |
 | `scripts/matrix-unified-result.mjs` | Unified-only result projections, currently the default MQ cluster summary. |

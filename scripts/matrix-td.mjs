@@ -1,5 +1,6 @@
 import { traceApi, registerTraceDiscoveryTools } from './matrix-traces.mjs';
 import { logApi, logOutputSchema, logStatsSchema, queryLogStats, queryLogs, resolveLogEnv } from './matrix-logs.mjs';
+import { createShellLogFallback } from './matrix-log-shell-fallback.mjs';
 import { registerMqTools } from './matrix-mq.mjs';
 
 export const TD_SQL = Object.freeze({
@@ -36,7 +37,10 @@ export function registerTdTools(server, dependencies) {
     podName: z.string().optional(), traceId: z.string().optional(), message: z.string().optional(),
     startTime: time, endTime: time, lastMinutes: z.number().int().min(1).max(43200).default(5),
     ...logOutputSchema(z),
-  }, (client, args) => queryLogs(client, args, { ...appScope, toolPrefix: 'td' }));
+  }, (client, args) => queryLogs(client, args, {
+    ...appScope, toolPrefix: 'td',
+    shellFallback: createShellLogFallback({ clusterLabels: appScope.clusterLabels }),
+  }));
   register('log_stats', '服务端聚合同德日志：按维度分组计数并输出时间直方图，不返回日志行；适合先看错误分布再决定拉哪些日志。', {
     ...target, ...logStatsSchema(z),
   }, (client, args) => queryLogStats(client, args, { ...appScope, toolPrefix: 'td' }));

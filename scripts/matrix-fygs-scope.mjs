@@ -1,5 +1,6 @@
 import { traceApi, registerTraceDiscoveryTools } from './matrix-traces.mjs';
 import { logApi, logOutputSchema, logStatsSchema, queryLogStats, queryLogs, resolveLogEnv } from "./matrix-logs.mjs";
+import { createShellLogFallback } from "./matrix-log-shell-fallback.mjs";
 import { MatrixQueryError } from "./matrix-client.mjs";
 import { listCachedInstances } from "./matrix-metadata-cache.mjs";
 
@@ -52,7 +53,10 @@ export function registerFygsLogTools(server, { z, makeClient, toolResult, errorR
     endTime: z.union([z.string(), z.number()]).optional(),
     lastMinutes: z.number().int().min(1).max(43200).default(5),
     ...logOutputSchema(z),
-  }, (client, args) => queryLogs(client, args, { ...logScope, toolPrefix: 'fygs' }));
+  }, (client, args) => queryLogs(client, args, {
+    ...logScope, toolPrefix: 'fygs',
+    shellFallback: createShellLogFallback({ clusterLabels: logScope.clusterLabels }),
+  }));
   register('fygs_matrix_log_stats', '服务端聚合富阳日志：按维度分组计数并输出时间直方图，不返回日志行；适合先看错误分布再决定拉哪些日志。', {
     envCode: z.string().optional().describe('fygs-prd 或 fygs-prd-clusterb'),
     cluster: z.enum(['A', 'B']).optional().describe('A=fygs-prd，B=fygs-prd-clusterb'),
