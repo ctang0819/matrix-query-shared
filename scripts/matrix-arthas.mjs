@@ -126,6 +126,25 @@ export async function openArthasTransport(client, target) {
 
   return {
     close,
+    // 在 Pod 登录 Shell 里直接执行命令并以标记截取输出；不依赖 Pod 内的
+    // Arthas（Arthas 的 exec 动作只接受 Arthas 命令，shell 管道会返回 FAILED）。
+    async shell(command) {
+      const id = randomUUID().replaceAll('-', '');
+      const begin = 'PODSH_BEGIN_' + id;
+      const end = 'PODSH_END_' + id;
+      const line = `printf '\\n${begin}\\n'; ${command}; printf '\\n${end}:%s\\n' "$?"`;
+      const response = wait(raw => {
+        const text = raw.split('\n');
+        const i = text.indexOf(begin);
+        const j = text.findIndex((value, index) => index > i && value.startsWith(end + ':'));
+        if (i < 0 || j < 0) return;
+        return { exit: text[j].slice(end.length + 1), output: text.slice(i + 1, j).join('\n') };
+      }, 20000);
+      ws.send(line + '\r', error => {
+        if (error) rejectPending(fail('ARTHAS_MATRIX_CLOSED', '无法向 Matrix 终端发送命令。'));
+      });
+      return response;
+    },
     async api(request) {
       const id = randomUUID().replaceAll('-', '');
       const start = 'ARTHAS_BEGIN_' + id;
@@ -180,11 +199,10 @@ function results(response) {
 export async function runPodShellCommand(client, target, command) {
   const transport = await openArthasTransport(client, arthasTarget(target));
   try {
-    const response = requireState(await transport.api({ action: 'exec', command }));
-    const output = results(response);
-    const status = output.find(item => item?.type === 'status');
-    if (!status || status.statusCode !== 0) throw fail('POD_SHELL_COMMAND_FAILED', 'Pod shell 命令没有成功退出。');
-    return { target, command, results: output };
+    const result = await transport.shell(command);
+    const output = typeof result?.output === 'string' ? result.output : '';
+    const items = output.trim() ? [{ type: 'output', body: output }] : [];
+    return { target, command, results: items, exitCode: result?.exit };
   } finally { transport.close(); }
 }
 

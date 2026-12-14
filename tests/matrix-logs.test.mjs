@@ -79,8 +79,8 @@ test('shell fallback maps envCode to cluster and filters pods for each hospital 
     assert.equal(result.source, 'pod-shell-fallback');
     assert.deepEqual(result.shellPods, [appName + '-a', appName + '-b']);
     assert.deepEqual(shells.map(shell => shell.target), [
-      {cluster:'B', appCode: appName, podName: appName + '-a'},
-      {cluster:'B', appCode: appName, podName: appName + '-b'},
+      {cluster:'B', envCode, appCode: appName, podName: appName + '-a'},
+      {cluster:'B', envCode, appCode: appName, podName: appName + '-b'},
     ]);
     assert.match(shells[0].command, /^grep -R -n -F -- 'boom' /);
     assert.deepEqual(result.logs, [
@@ -109,6 +109,19 @@ test('shell fallback stays silent without appCode, matching pods or shell output
   // 兜底尽力而为：列 Pod 本身失败时回退为索引空结果，而不是让整个日志查询报错。
   const broken = createShellLogFallback({clusterLabels:{x:'A'}, listPods: async () => { throw new Error('monitor 403'); }, runShell});
   assert.equal(await broken({client:{}, args:{appCode:'app'}, request:{envCode:'x'}}), null);
+  // 非零退出码（如命令不存在 127）记入 shellErrors；grep 无匹配的退出码 1 不算失败。
+  const exitTests = createShellLogFallback({
+    clusterLabels:{x:'A'},
+    listPods: async () => ['app-a', 'app-b', 'app-c'],
+    runShell: async (client, {podName}) => {
+      const code = podName.endsWith('-a') ? '0' : podName.endsWith('-b') ? '1' : '127';
+      return {results: code === '127' ? [] : [{type:'output', body: 'line-' + code}], exitCode: code};
+    },
+  });
+  const exits = await exitTests({client:{}, args:{appCode:'app'}, request:{envCode:'x'}});
+  assert.deepEqual(exits.shellErrors, [{podName:'app-c', message:'Pod shell 命令退出码 127'}]);
+  assert.deepEqual(exits.logs.map(log => log.message), ['line-0', 'line-1']);
+  assert.equal(exits.coverage.complete, false);
 });
 
 test('capped indexed logs suggest bounded overlapping windows without asserting full coverage', async () => {

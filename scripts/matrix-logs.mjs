@@ -106,9 +106,12 @@ export async function queryLogs(client, args, options = {}) {
   // (SLS environments) still work through the local slice below.
   const fetchSize = Math.min(offset + limit, 1000);
   const data = await logApi(client, 'query', { ...request, size: fetchSize });
+  let shellProbe = null;
   if (Array.isArray(data?.logs) && data.logs.length === 0 && typeof options.shellFallback === 'function') {
     const fallback = await options.shellFallback({ client, args, request });
     if (fallback?.logs?.length) return { ...fallback, indexResult: { target: { envCode: request.envCode, indexMode: request.indexMode }, total: data.total ?? 0 } };
+    // 兜底跑过但没有产出时保留诊断，避免"索引空"和"shell 通道失败"无法区分。
+    if (fallback) shellProbe = { pods: fallback.shellPods ?? [], errors: fallback.shellErrors ?? [] };
   }
   if (!Array.isArray(data?.logs)) throw new MatrixQueryError('日志接口未返回 logs 数组。', { code: 'INVALID_LOG_RESPONSE' });
   const page = data.logs.slice(offset, offset + limit);
@@ -192,6 +195,7 @@ export async function queryLogs(client, args, options = {}) {
       ...(backendHasMore === null ? {note: '后端返回的总数缺失或不一致，查询覆盖范围未知。'} : {}),
     },
     ...(nextActions.length ? {nextActions} : {}),
+    ...(shellProbe ? {shellProbe} : {}),
   };
 }
 
