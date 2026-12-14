@@ -1,12 +1,13 @@
 {
   "name": "matrix-query",
-  "displayName": "Matrix Query 统一查询",
+  "displayName": "Sextant 六分仪",
   "version": "0.2.0",
-  "description": "统一查询余杭一院、HBOS 测试、富阳骨伤、同德、浙一、万载和湖南胸科的 Matrix 数据、日志、链路、MQ 与运行状态",
+  "description": "Sextant（六分仪）：以日志、链路、MQ 三源交叉定位故障。统一查询余杭一院、HBOS 测试、富阳骨伤、同德、浙一、万载和湖南胸科的 Matrix 数据、日志、链路、MQ 与运行状态",
   "author": {
     "name": "Local developer"
   },
   "keywords": [
+    "sextant",
     "matrix",
     "matrix-query",
     "database",
@@ -17,9 +18,9 @@
   "skills": "./skills/",
   "mcpServers": "./mcp.json",
   "interface": {
-    "displayName": "Matrix Query",
-    "shortDescription": "七个 Matrix 环境统一查询",
-    "longDescription": "按医院、环境和集群查询 Matrix 的只读 SQL、日志、链路、MQ、监控和发布记录。可用功能由目标环境决定。",
+    "displayName": "Sextant",
+    "shortDescription": "七个 Matrix 环境统一排查台",
+    "longDescription": "Sextant（六分仪）以日志、链路、MQ 三源交叉定位故障。按医院、环境和集群查询 Matrix 的只读 SQL、日志、链路、MQ、监控和发布记录。可用功能由目标环境决定。",
     "category": "Productivity",
     "capabilities": [
       "Interactive"

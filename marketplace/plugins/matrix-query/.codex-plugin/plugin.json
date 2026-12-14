@@ -8,8 +8,8 @@
   "mcpServers": "./.mcp.json",
   "skills": "./skills/",
   "interface": {
-    "displayName": "Matrix Query",
-    "shortDescription": "七个 Matrix 环境统一查询",
+    "displayName": "Sextant",
+    "shortDescription": "七个 Matrix 环境统一排查台",
     "longDescription": "按医院、环境和集群查询 Matrix 的只读 SQL、日志、链路、MQ、监控和发布记录。可用功能由目标环境决定。",
     "category": "Productivity",
     "capabilities": [

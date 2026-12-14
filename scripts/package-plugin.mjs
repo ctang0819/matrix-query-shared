@@ -83,7 +83,7 @@ await mkdir(path.join(STAGING, 'codex-marketplace/.agents/plugins'), { recursive
 await cp(path.join(pluginDir), path.join(STAGING, `codex-marketplace/plugins/matrix-query`), { recursive: true });
 await writeFile(path.join(STAGING, 'codex-marketplace/.agents/plugins/marketplace.json'), JSON.stringify({
   name: marketplaceName,
-  interface: { displayName: 'Matrix Query 本地' },
+  interface: { displayName: 'Sextant 本地' },
   plugins: [{ name: 'matrix-query', source: { source: 'local', path: './plugins/matrix-query' }, category: 'Coding' }],
 }, null, 2) + '\n');
 await copyDir(path.join(pluginDir, 'README.md'), path.join(STAGING, 'README.md'));

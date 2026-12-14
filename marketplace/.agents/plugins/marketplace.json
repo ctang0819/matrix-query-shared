@@ -1,6 +1,6 @@
 {
   "name": "matrix-unified-local",
-  "interface": {"displayName": "Matrix Query 本地"},
+  "interface": {"displayName": "Sextant 本地"},
   "plugins": [
     {
       "name": "matrix-query",
